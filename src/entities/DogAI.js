@@ -402,9 +402,9 @@ export class DogAIManager {
       }
     }
 
-    // Priority scent targets: 1) Hidden Stray (unlimited range on Day 1 Beat 3 so Milo immediately leads from yard!),
+    // Priority scent targets: 1) Hidden Stray (unlimited range on Day 1 Beat 1 so Milo immediately leads from yard!),
     // 2) Lost Quest Item, 3) Nearby Forest Pinecone/Truffle!
-    const day1GuidedLead = gameState.day === 1 && gameState.day1Beat === 3 && !this.leashedRescue;
+    const day1GuidedLead = gameState.day === 1 && gameState.day1Beat === 1 && !this.leashedRescue;
     let scent = null;
     if (!this.leashedRescue && nearestStray && (day1GuidedLead || nearestStray.dist <= trackRadius)) {
       scent = {

@@ -903,6 +903,41 @@ export class ShopModal {
     );
   }
 
+  openSatchel(state, gameData, onOpenRoster) {
+    const inv = state.inventory || {};
+    const rows = Object.entries(ITEM_LABELS)
+      .filter(([k]) => (inv[k] || 0) > 0 || ['kibble', 'jerkyTreats', 'shampoo', 'timber'].includes(k))
+      .map(
+        ([k, label]) => `
+        <div class="item-card" style="padding:8px 10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong>${label}</strong>
+            <span class="tag info">×${inv[k] || 0}</span>
+          </div>
+        </div>`
+      )
+      .join('');
+
+    this.open(
+      `
+      <div class="modal-header">
+        <h2>🎒 Satchel · 🪙 ${state.coins} · ⭐ ${state.reputation}</h2>
+        <button class="action-btn" data-close-modal type="button">✕ Close</button>
+      </div>
+      <div class="card-grid">${rows}</div>
+      <div style="margin-top:12px;display:flex;justify-content:flex-end;gap:8px;">
+        <button class="action-btn primary" id="satchel-pack" type="button">🐾 View Sanctuary Pack (${state.sanctuaryDogs.length})</button>
+      </div>
+    `,
+      (root) => {
+        root.querySelector('#satchel-pack')?.addEventListener('click', () => {
+          this.close();
+          onOpenRoster?.();
+        });
+      }
+    );
+  }
+
   openRoster(state, gameData) {
     const cap = getKennelCapacity(state);
     const traitLabel = (id) =>

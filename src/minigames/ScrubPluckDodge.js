@@ -66,6 +66,7 @@ export class ScrubPluckDodgeMiniGame {
     this.showingTutorial = false;
     if (this.gameState) this.gameState.bathTaught = true;
     this.tutCard?.remove();
+    this.tutBackdrop?.remove();
     this.gestureEl?.classList.remove('hidden');
     this.spatialAudio?.playPop(640);
     this._spawnMudPhase();
@@ -100,7 +101,9 @@ export class ScrubPluckDodgeMiniGame {
 
       ${
         this.showingTutorial
-          ? `<div class="onboarding-card rt-tutorial-card" id="bath-tut-card">
+          ? `<div class="onboarding-backdrop" id="bath-tut-backdrop"></div>
+             <div class="onboarding-card rt-tutorial-card" id="bath-tut-card">
+              <button class="card-close-x" id="bath-tut-x" type="button" aria-label="Close">✕</button>
               <img class="breed-portrait lg" src="./portraits/${this.dogEnt.dog.breedId || 'scruffy_terrier'}.png" alt="${this.dogEnt.dog.name}" />
               <div class="onboarding-body">
                 <h3>🫧 How Bath Time Works!</h3>
@@ -126,6 +129,7 @@ export class ScrubPluckDodgeMiniGame {
     this.stageEl = container.querySelector('#bath-stage');
     this.gestureEl = container.querySelector('#bath-gesture');
     this.tutCard = container.querySelector('#bath-tut-card');
+    this.tutBackdrop = container.querySelector('#bath-tut-backdrop');
     this.cueBanner = container.querySelector('#bath-cue-banner');
     this.cueText = container.querySelector('#bath-cue-text');
     this.cueBar = container.querySelector('#bath-cue-bar');
@@ -136,6 +140,8 @@ export class ScrubPluckDodgeMiniGame {
 
     container.querySelector('#bath-cancel').addEventListener('click', () => this.onCancel());
     container.querySelector('#bath-tut-go')?.addEventListener('click', () => this._dismissTutorial());
+    container.querySelector('#bath-tut-x')?.addEventListener('click', () => this._dismissTutorial());
+    container.querySelector('#bath-tut-backdrop')?.addEventListener('click', () => this._dismissTutorial());
     this.towelBtn.addEventListener('click', () => this._triggerTowelShield());
 
     this._onPointerMove = (e) => {

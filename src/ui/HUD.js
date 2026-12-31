@@ -10,6 +10,7 @@ export class HUD {
     this.elRep = document.getElementById('hud-rep');
     this.elRegion = document.getElementById('hud-region');
     this.elDogCount = document.getElementById('hud-dog-count');
+    this.elCompassWrap = document.getElementById('hud-compass-wrap');
     this.elCompassTrack = document.getElementById('compass-track');
     this.elObjective = document.getElementById('hud-objective');
     this.elToastStack = document.getElementById('toast-stack');
@@ -17,25 +18,55 @@ export class HUD {
     this.elPromptWrap = document.getElementById('interact-prompt-wrap');
     this.elPromptKey = document.getElementById('interact-key');
     this.elPromptText = document.getElementById('interact-text');
+    this.elTouchInteract = document.getElementById('touch-interact');
     this.elTouchInteractLabel = document.getElementById('touch-interact-label');
 
-    this.invEls = {
-      kibble: document.getElementById('inv-kibble'),
-      jerkyTreats: document.getElementById('inv-treats'),
-      shampoo: document.getElementById('inv-shampoo'),
-      berries: document.getElementById('inv-berries'),
-      herbs: document.getElementById('inv-herbs'),
-      chamomile: document.getElementById('inv-chamomile'),
-      pinecones: document.getElementById('inv-pinecones'),
-      timber: document.getElementById('inv-timber'),
-      homemadeBiscuits: document.getElementById('inv-biscuits')
-    };
+    this.elNudge = document.getElementById('cozy-nudge');
+    this.elNudgeImg = document.getElementById('cozy-nudge-img');
+    this.elNudgeText = document.getElementById('cozy-nudge-text');
+    this._nudgeTimer = null;
+    document.getElementById('cozy-nudge-close')?.addEventListener('click', () => this.dismissNudge());
+
+    // Progressive control buttons (revealed only when relevant!)
+    this.btnSneakDesk = document.getElementById('btn-sneak-desktop');
+    this.btnFetchDesk = document.getElementById('btn-fetch-desktop');
+    this.btnBuildDesk = document.getElementById('btn-build-desktop');
+    this.btnSneakTouch = document.getElementById('touch-sneak');
+    this.btnFetchTouch = document.getElementById('touch-fetch');
+    this.btnBuildTouch = document.getElementById('touch-build');
+
+    this.compassEnabled = false; // Hidden by default on Day 1 for an uncluttered cozy screen!
+    this._lastObjHtml = '';
   }
 
   formatClock(minutes) {
     const h = Math.floor(minutes / 60);
     const m = Math.floor(minutes % 60);
     return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  }
+
+  toggleCompass() {
+    this.compassEnabled = !this.compassEnabled;
+    if (this.elCompassWrap) {
+      this.elCompassWrap.classList.toggle('hidden', !this.compassEnabled);
+    }
+    return this.compassEnabled;
+  }
+
+  showNudge({ portrait = 'golden_mentor', text = '', duration = 11000 }) {
+    if (!this.elNudge || !text) return;
+    clearTimeout(this._nudgeTimer);
+    if (this.elNudgeImg) this.elNudgeImg.src = `./portraits/${portrait}.png`;
+    if (this.elNudgeText) this.elNudgeText.innerHTML = text;
+    this.elNudge.classList.remove('hidden');
+    if (duration > 0) {
+      this._nudgeTimer = setTimeout(() => this.dismissNudge(), duration);
+    }
+  }
+
+  dismissNudge() {
+    clearTimeout(this._nudgeTimer);
+    this.elNudge?.classList.add('hidden');
   }
 
   toast(message, kind = 'ok') {
@@ -48,8 +79,8 @@ export class HUD {
       div.style.opacity = '0';
       div.style.transition = 'opacity 0.25s ease';
       setTimeout(() => div.remove(), 260);
-    }, 3600);
-    while (this.elToastStack.children.length > 4) {
+    }, 3200);
+    while (this.elToastStack.children.length > 2) {
       this.elToastStack.firstChild.remove();
     }
   }
@@ -58,6 +89,7 @@ export class HUD {
     if (!promptObj) {
       this.elPromptWrap.classList.add('hidden');
       if (this.elTouchInteractLabel) this.elTouchInteractLabel.textContent = 'Act';
+      this.elTouchInteract?.classList.add('dimmed');
       return;
     }
     this.elPromptWrap.classList.remove('hidden');
@@ -66,33 +98,41 @@ export class HUD {
     if (this.elTouchInteractLabel) {
       this.elTouchInteractLabel.textContent = promptObj.shortLabel || 'Act';
     }
+    this.elTouchInteract?.classList.remove('dimmed');
   }
 
-  update(state, playerPos, playerYaw, strayManager, villagerManager, leashedRescue) {
+  syncProgressiveControls(state, builderActive = false) {
+    const showSneak = state.day >= 2 || !!state.sneakUnlocked;
+    const showFetch = state.day >= 2 || (state.day === 1 && state.day1Beat >= 2);
+    const showBuild = !!state.pendingBuildItem || builderActive;
+
+    this.btnSneakDesk?.classList.toggle('hidden', !showSneak);
+    this.btnSneakTouch?.classList.toggle('hidden', !showSneak);
+    this.btnFetchDesk?.classList.toggle('hidden', !showFetch);
+    this.btnFetchTouch?.classList.toggle('hidden', !showFetch);
+    this.btnBuildDesk?.classList.toggle('hidden', !showBuild);
+    this.btnBuildTouch?.classList.toggle('hidden', !showBuild);
+
+    if (this.elCompassWrap) {
+      this.elCompassWrap.classList.toggle('hidden', !this.compassEnabled);
+    }
+  }
+
+  update(state, playerPos, playerYaw, strayManager, villagerManager, leashedRescue, builderActive = false) {
     this.elDay.textContent = `Day ${state.day}`;
     this.elClock.textContent = this.formatClock(state.timeOfDay);
     this.elWeather.textContent = state.weather === 'sunshower' ? '🌦️' : '☀️';
     this.elCoins.textContent = String(state.coins);
     this.elRep.textContent = String(state.reputation);
-    this.elRegion.textContent = getRegionName(playerPos.x, playerPos.z);
+    if (this.elRegion) this.elRegion.textContent = getRegionName(playerPos.x, playerPos.z);
 
     const cap = getKennelCapacity(state);
-    this.elDogCount.textContent = `${state.sanctuaryDogs.length}/${cap}`;
+    if (this.elDogCount) this.elDogCount.textContent = `${state.sanctuaryDogs.length}/${cap}`;
 
-    // Inventory strip
-    const inv = state.inventory;
-    this.invEls.kibble.textContent = inv.kibble;
-    this.invEls.jerkyTreats.textContent = inv.jerkyTreats;
-    this.invEls.shampoo.textContent = (inv.shampoo || 0) + (inv.oatWash || 0);
-    this.invEls.berries.textContent = inv.berries || 0;
-    this.invEls.herbs.textContent = inv.herbs || 0;
-    if (this.invEls.chamomile) this.invEls.chamomile.textContent = inv.chamomile || 0;
-    if (this.invEls.pinecones) this.invEls.pinecones.textContent = inv.pinecones || 0;
-    this.invEls.timber.textContent = inv.timber || 0;
-    this.invEls.homemadeBiscuits.textContent =
-      (inv.homemadeBiscuits || 0) + (inv.chamomileChews || 0);
-
-    this._updateCompass(state, playerPos, strayManager, villagerManager);
+    this.syncProgressiveControls(state, builderActive);
+    if (this.compassEnabled) {
+      this._updateCompass(state, playerPos, strayManager, villagerManager);
+    }
     this._updateObjective(state, leashedRescue, villagerManager);
   }
 
@@ -176,20 +216,24 @@ export class HUD {
     }
 
     if (state.day === 1) {
-      const beat = Math.max(1, state.day1Beat || 1);
-      const dogName = state.sanctuaryDogs?.[0]?.name || 'Rescue Pup';
-      const stepLabels = {
-        1: `Day 1 (1/6) · 🥐 Greet Barnaby & Pip at Gate`,
-        2: `Day 1 (2/6) · 🍲 Prep Pip's Meal at Meal Bench`,
-        3: `Day 1 (3/6) · 🐾 Follow ${mName} & Rescue Stray`,
-        4: `Day 1 (4/6) · 🫧 Wash ${dogName} at Wash Tub`,
-        5: `Day 1 (5/6) · ❤️ Feed or Play with ${dogName}!`,
-        6: state.daycare?.pickedUp
-          ? `Day 1 (6/6) · 🌙 Rest at Cabin Porch for Day 2!`
-          : `Day 1 (6/6) · 🪙 Collect Pip's Pickup Pay at Gate`
-      };
+      const beat = state.day1Beat || 0;
+      const dog = state.sanctuaryDogs?.[0];
+      const dogName = dog?.name || 'Biscuit';
+      let label = '';
+      if (beat === 0) {
+        label = `☀️ Explore your yard & pet ${mName}`;
+      } else if (beat === 1) {
+        label = `🐾 Follow ${mName} outside the Gate`;
+      } else if (beat === 2) {
+        const needsBath = dog && !dog.bathedSinceArrival;
+        label = needsBath
+          ? `🏡 Care for ${dogName}: Wash, Feed & Play`
+          : `❤️ Bond with ${dogName} (Feed or Play), or Rest at Cabin`;
+      } else {
+        label = `🌙 Rest at Cabin Porch when ready for Day 2`;
+      }
       this._setObjectiveHtml(
-        `<span class="goal-strip"><span class="goal-step active">${stepLabels[beat] || stepLabels[6]}</span></span>`
+        `<span class="goal-strip"><span class="goal-step active">${label}</span></span>`
       );
       return;
     }

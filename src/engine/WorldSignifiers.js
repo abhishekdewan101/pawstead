@@ -118,28 +118,19 @@ export class WorldSignifiers {
       return LANDMARKS.adoptionGate;
     }
     if (state.day === 1) {
-      if (state.day1Beat <= 1) {
-        if (villagerManager.daycareVisitor) return villagerManager.daycareVisitor.pos;
-        return LANDMARKS.adoptionGate;
+      if (state.day1Beat === 0 && dogAI.mentorRig) {
+        return dogAI.mentorPos;
+      }
+      if (state.day1Beat === 1) {
+        const s1 = strayManager.activeStrays[0];
+        return s1 ? s1.worldPos : null;
       }
       if (state.day1Beat === 2) {
-        return LANDMARKS.mealBench;
+        const dog = state.sanctuaryDogs?.[0];
+        if (dog && !dog.bathedSinceArrival) return LANDMARKS.washTub;
+        return null; // Open-ended cozy afternoon!
       }
-      if (state.day1Beat === 3) {
-        const s1 = strayManager.activeStrays[0];
-        return s1 ? s1.worldPos : LANDMARKS.washTub;
-      }
-      if (state.day1Beat === 4) {
-        return LANDMARKS.washTub;
-      }
-      if (state.day1Beat === 5) {
-        // Point to the rescued dog so player can play/belly rub OR feed them!
-        const firstRescue = state.sanctuaryDogs?.[0];
-        const ent = firstRescue ? dogAI.sanctuaryEntities.get(firstRescue.id) : null;
-        return ent ? ent.rig.rootGroup.position : LANDMARKS.mealBench;
-      }
-      if (state.day1Beat >= 6) {
-        if (villagerManager.daycareVisitor?.isPickup) return villagerManager.daycareVisitor.pos;
+      if (state.day1Beat >= 3) {
         return LANDMARKS.cabinDoor;
       }
     }

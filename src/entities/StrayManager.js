@@ -48,16 +48,10 @@ export class StrayManager {
     }
 
     // 2. Sparing, Realistic Small-Town Stray Pacing:
-    //    - Day 1 has ONLY 1 guided stray (S1) so you get time to bond without feeling swamped!
-    //    - Day 2+ spawns at most 1 NEW wild stray, and ONLY after a 1-day cozy bonding cooldown
-    //      since your last rescue (never flooding the woods with 3-4 strays!).
-    if (day === 1 && !usedNodeIds.has('S1')) {
-      const s1 = nodes.find((n) => n.id === 'S1');
-      if (s1) {
-        usedNodeIds.add('S1');
-        const dogData = this._generateStrayDogData('scruffy_terrier', 'shy_bean', 'skittish', 'Biscuit');
-        this._spawnStrayAtNode(s1, dogData, false, 0);
-      }
+    //    - Day 1 spawns Biscuit (S1) ONLY AFTER you bond with Milo (via spawnDay1GuidedStray) so
+    //      the opening stays strictly one-thing-at-a-time!
+    //    - Day 2+ spawns at most 1 NEW wild stray after a 2-day cozy bonding cooldown.
+    if (day === 1) {
       return;
     }
 
@@ -71,6 +65,18 @@ export class StrayManager {
         this._spawnStrayAtNode(node, dogData, false, 0);
       }
     }
+  }
+
+  spawnDay1GuidedStray() {
+    if (this.activeStrays.some((s) => s.nodeId === 'S1')) return this.activeStrays[0];
+    const s1 = this.gameData.worldNodes.straySpawnNodes.find((n) => n.id === 'S1');
+    if (!s1) return null;
+    const dogData = this._generateStrayDogData('scruffy_terrier', 'shy_bean', 'skittish', 'Biscuit');
+    this._spawnStrayAtNode(s1, dogData, false, 0);
+    const created = this.activeStrays[this.activeStrays.length - 1];
+    this.spatialAudio?.playSpatialWhimper(created.worldPos, 1.12);
+    this._spawnAcousticRipples(created.worldPos);
+    return created;
   }
 
   _generateStrayDogData(forceBreed = null, forcePersonality = null, forceHabit = null, forceName = null) {

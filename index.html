@@ -31,52 +31,63 @@
       <button id="dismiss-rotate" class="pill-btn small" type="button">OK</button>
     </div>
 
-    <!-- Main HUD -->
+    <!-- Main HUD (Minimal & Cozy — Progressive Reveal!) -->
     <div id="hud" class="hud hidden">
       <!-- Top Bar -->
       <header class="hud-top">
         <div class="hud-cluster hud-top-left">
-          <div class="parchment-pill stat-pill" id="hud-day-time" title="Day & Time">
+          <div class="parchment-pill stat-pill" id="hud-day-time" title="Day, Time, Coins & Reputation">
             <span class="pill-icon" id="hud-weather-icon">☀️</span>
             <span id="hud-day-label">Day 1</span>
             <span class="sep">·</span>
             <span id="hud-clock-label">07:00</span>
-          </div>
-          <div class="parchment-pill stat-pill coins-pill" id="hud-coins-pill" title="Coins & Reputation">
+            <span class="sep">·</span>
             <span class="pill-icon">🪙</span>
             <span id="hud-coins">120</span>
             <span class="sep">·</span>
             <span class="pill-icon">⭐</span>
             <span id="hud-rep">0</span>
           </div>
-          <div class="parchment-pill region-pill" id="hud-region">Sanctuary Homestead</div>
+          <div class="parchment-pill region-pill hidden" id="hud-region">Sanctuary Homestead</div>
         </div>
 
-        <!-- Diegetic Compass Ribbon -->
-        <div class="hud-cluster hud-compass-wrap">
+        <!-- Optional Diegetic Compass Ribbon (Hidden on Day 1 for cozy uncluttered screen!) -->
+        <div class="hud-cluster hud-compass-wrap hidden" id="hud-compass-wrap">
           <div class="compass-ribbon" id="hud-compass" aria-label="Compass">
             <div class="compass-track" id="compass-track"></div>
             <div class="compass-center-notch"></div>
           </div>
         </div>
 
-        <!-- Top-Right Quick Controls -->
+        <!-- Minimal Top-Right Controls: Satchel + Cozy Menu -->
         <div class="hud-cluster hud-top-right">
-          <button class="icon-btn" id="btn-dogs" type="button" title="Sanctuary Pack & Traits (P)" aria-label="Sanctuary Pack">
-            🐾 <span class="badge-count" id="hud-dog-count">0/2</span>
-          </button>
-          <button class="icon-btn" id="btn-map" type="button" title="World Map (Tab)" aria-label="World Map">🗺️</button>
-          <button class="icon-btn" id="btn-fullscreen" type="button" title="Toggle Fullscreen" aria-label="Toggle Fullscreen">⛶</button>
-          <button class="icon-btn" id="btn-mute" type="button" title="Toggle Sound (M)" aria-label="Toggle Sound">🔊</button>
-          <button class="icon-btn" id="btn-help" type="button" title="Controls & Guide (H)" aria-label="Help">?</button>
+          <button class="icon-btn" id="btn-satchel" type="button" title="Satchel & Supplies (I)" aria-label="Satchel">🎒</button>
+          <button class="icon-btn" id="btn-menu" type="button" title="Menu" aria-label="Menu">☰</button>
         </div>
       </header>
+
+      <!-- Compact Cozy Menu Dropdown -->
+      <div id="cozy-menu-dropdown" class="cozy-menu-dropdown hidden">
+        <button class="menu-item-btn" id="btn-dogs" type="button">🐾 Sanctuary Pack (<span id="hud-dog-count">0/2</span>)</button>
+        <button class="menu-item-btn" id="btn-map" type="button">🗺️ Valley Map</button>
+        <button class="menu-item-btn" id="btn-compass-toggle" type="button">🧭 Toggle Compass</button>
+        <button class="menu-item-btn" id="btn-fullscreen" type="button">⛶ Fullscreen</button>
+        <button class="menu-item-btn" id="btn-mute" type="button">🔊 Sound On</button>
+        <button class="menu-item-btn" id="btn-help" type="button">❓ Controls & Reset</button>
+      </div>
 
       <!-- Subtle Guided Objective / Status Pill -->
       <div id="hud-objective" class="objective-banner hidden"></div>
 
       <!-- Toast Notifications Stack -->
       <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
+
+      <!-- Non-Blocking Cozy Corner Nudge (Never freezes gameplay or hides the world!) -->
+      <div id="cozy-nudge" class="cozy-nudge hidden" role="status">
+        <img class="breed-portrait sm" id="cozy-nudge-img" src="./portraits/golden_mentor.png" alt="Guide" />
+        <span class="cozy-nudge-text" id="cozy-nudge-text"></span>
+        <button class="nudge-close-btn" id="cozy-nudge-close" type="button" aria-label="Dismiss tip">✕</button>
+      </div>
 
       <!-- Contextual Interaction Prompt (Clickable / Tappable!) -->
       <div id="interact-prompt-wrap" class="interact-prompt-wrap hidden">
@@ -96,27 +107,16 @@
         </div>
       </div>
 
-      <!-- Bottom Resource & Action Bar -->
+      <!-- Minimal Bottom Action Bar (Progressive Reveal — zero cluttered inventory bar!) -->
       <footer class="hud-bottom" id="hud-bottom">
-        <div class="inventory-strip" id="hud-inventory">
-          <div class="inv-chip" title="Wholesome Kibble">🥣 <span id="inv-kibble">6</span></div>
-          <div class="inv-chip" title="Rescue Jerky Treats">🦴 <span id="inv-treats">5</span></div>
-          <div class="inv-chip" title="Oat Shampoo / Wash">🫧 <span id="inv-shampoo">2</span></div>
-          <div class="inv-chip" title="Wild Berries (+Focus Topper)">🫐 <span id="inv-berries">0</span></div>
-          <div class="inv-chip" title="Soothing Herbs (Sensitive Belly)">🌿 <span id="inv-herbs">0</span></div>
-          <div class="inv-chip" title="Wild Chamomile (Calming Chews)">🌼 <span id="inv-chamomile">0</span></div>
-          <div class="inv-chip" title="Forest Pinecones (Carved Toys)">🍄 <span id="inv-pinecones">0</span></div>
-          <div class="inv-chip" title="Fallen Timber (Sanctuary Builds)">🪵 <span id="inv-timber">3</span></div>
-          <div class="inv-chip" title="Homemade Biscuits & Chews">🍪 <span id="inv-biscuits">0</span></div>
-        </div>
         <div class="desktop-quick-actions" id="desktop-quick-actions">
-          <button class="pill-btn" id="btn-sneak-desktop" type="button" title="Sneak / Soft-Walk (Shift)">🤫 Sneak</button>
-          <button class="pill-btn" id="btn-fetch-desktop" type="button" title="Bank-Shot Fetch in Yard (F)">🎾 Fetch</button>
-          <button class="pill-btn" id="btn-build-desktop" type="button" title="Yard Build Mode (B)">🔨 Build</button>
+          <button class="pill-btn hidden" id="btn-sneak-desktop" type="button" title="Sneak / Soft-Walk (Shift)">🤫 Sneak</button>
+          <button class="pill-btn hidden" id="btn-fetch-desktop" type="button" title="Bank-Shot Fetch in Yard (F)">🎾 Fetch</button>
+          <button class="pill-btn hidden" id="btn-build-desktop" type="button" title="Yard Build Mode (B)">🔨 Build</button>
         </div>
       </footer>
 
-      <!-- Touch Controls Layer (Responsive Mobile Landscape + Touch Devices) -->
+      <!-- Touch Controls Layer (Responsive Mobile Landscape + Progressive Buttons!) -->
       <div id="touch-controls" class="touch-controls hidden">
         <div class="joystick-zone" id="joystick-zone" aria-label="Movement Joystick">
           <div class="joystick-base" id="joystick-base">
@@ -126,13 +126,13 @@
 
         <div class="touch-actions">
           <div class="touch-actions-row">
-            <button class="touch-btn secondary" id="touch-sneak" type="button">🤫<span>Sneak</span></button>
-            <button class="touch-btn secondary" id="touch-fetch" type="button">🎾<span>Fetch</span></button>
-            <button class="touch-btn secondary" id="touch-build" type="button">🔨<span>Build</span></button>
+            <button class="touch-btn secondary hidden" id="touch-sneak" type="button">🤫<span>Sneak</span></button>
+            <button class="touch-btn secondary hidden" id="touch-fetch" type="button">🎾<span>Fetch</span></button>
+            <button class="touch-btn secondary hidden" id="touch-build" type="button">🔨<span>Build</span></button>
           </div>
           <button class="touch-btn primary" id="touch-interact" type="button">
             <span class="touch-act-icon">🐾</span>
-            <span id="touch-interact-label">Pet</span>
+            <span id="touch-interact-label">Act</span>
           </button>
         </div>
       </div>

@@ -137,11 +137,13 @@ export class OnboardingTour {
     document.getElementById('hud')?.classList.add('hidden');
     this.overlayEl.classList.remove('hidden');
     this.overlayEl.innerHTML = `
+      <div class="onboarding-backdrop" id="ob-sneak-backdrop"></div>
       <div class="mg-top-bar" style="justify-content:flex-end;">
-        <button class="action-btn" id="ob-sneak-skip" type="button">Got It ▸</button>
+        <button class="action-btn" id="ob-sneak-skip" type="button">✕ Skip</button>
       </div>
       <div style="flex:1;pointer-events:none;"></div>
       <div class="onboarding-card">
+        <button class="card-close-x" id="ob-sneak-x" type="button" aria-label="Close">✕</button>
         <img class="breed-portrait lg" src="./portraits/${breedId}.png" alt="${dogName}" />
         <div class="onboarding-body">
           <h3>🤫 Shh! Sneak Up Gently to ${dogName}</h3>
@@ -155,14 +157,14 @@ export class OnboardingTour {
       this._finish(() => onStartSneaking?.(enableSneak));
     };
     this._activeDismiss = () => finishWithSneak(true);
-    this.overlayEl.querySelector('#ob-sneak-skip').addEventListener('click', () => finishWithSneak(false));
-    this.overlayEl.querySelector('#ob-sneak-go').addEventListener('click', () => finishWithSneak(true));
+    this.overlayEl.querySelector('#ob-sneak-backdrop')?.addEventListener('click', () => finishWithSneak(true));
+    this.overlayEl.querySelector('#ob-sneak-x')?.addEventListener('click', () => finishWithSneak(false));
+    this.overlayEl.querySelector('#ob-sneak-skip')?.addEventListener('click', () => finishWithSneak(false));
+    this.overlayEl.querySelector('#ob-sneak-go')?.addEventListener('click', () => finishWithSneak(true));
   }
 
   /**
-   * Unified Prominent Day 1 Storybook Step Card — used consistently across EVERY beat of Day 1
-   * (Step 2 Meal -> Step 3 Follow Milo -> Step 4 Wash Tub -> Step 5 Pickup & Rest) so there is
-   * ONE cohesive, unmistakable onboarding experience!
+   * Unified Prominent Storybook Card — tap ANYWHERE outside, press ✕, or press Space/Esc to dismiss!
    */
   showStepCard({ portrait, title, body, buttonLabel, focusWorldPos, onContinue }) {
     this.active = true;
@@ -184,24 +186,28 @@ export class OnboardingTour {
     document.getElementById('hud')?.classList.add('hidden');
     this.overlayEl.classList.remove('hidden');
     this.overlayEl.innerHTML = `
+      <div class="onboarding-backdrop" id="ob-step-backdrop"></div>
       <div class="mg-top-bar" style="justify-content:flex-end;">
-        <button class="action-btn" id="ob-step-skip" type="button">Continue ▸</button>
+        <button class="action-btn" id="ob-step-skip" type="button">✕ Close</button>
       </div>
       <div style="flex:1;pointer-events:none;"></div>
       <div class="onboarding-card">
+        <button class="card-close-x" id="ob-step-x" type="button" aria-label="Close">✕</button>
         <img class="breed-portrait lg" src="./portraits/${portrait || 'golden_mentor'}.png" alt="Guide" />
         <div class="onboarding-body">
           <h3>${title}</h3>
           <p>${body}</p>
         </div>
-        <button class="action-btn primary large" id="ob-step-go" type="button">${buttonLabel || '🐾 Let\'s Go!'}</button>
+        <button class="action-btn primary large" id="ob-step-go" type="button">${buttonLabel || '🐾 Got It!'}</button>
       </div>
     `;
 
     const done = () => this._finish(onContinue);
     this._activeDismiss = done;
-    this.overlayEl.querySelector('#ob-step-skip').addEventListener('click', done);
-    this.overlayEl.querySelector('#ob-step-go').addEventListener('click', done);
+    this.overlayEl.querySelector('#ob-step-backdrop')?.addEventListener('click', done);
+    this.overlayEl.querySelector('#ob-step-x')?.addEventListener('click', done);
+    this.overlayEl.querySelector('#ob-step-skip')?.addEventListener('click', done);
+    this.overlayEl.querySelector('#ob-step-go')?.addEventListener('click', done);
   }
 
   dismissActive() {

@@ -192,10 +192,12 @@ export class ReadAndTossMiniGame {
       <div style="flex:1;pointer-events:none;position:relative;display:flex;flex-direction:column;align-items:center;">
         <div class="gesture-hint ${this.showingTutorial ? 'hidden' : ''}" id="rt-gesture"><span class="gesture-hand swipe">👆</span> Drag into Green Ring!</div>
 
-        <!-- First-Rescue Visual Side-by-Side Body Language Guide (Teaches WHAT it looks like & WHERE to look!) -->
+        <!-- First-Rescue Visual Side-by-Side Body Language Guide (Tap anywhere outside or ✕ to close!) -->
         ${
           this.showingTutorial
-            ? `<div class="onboarding-card rt-tutorial-card" id="rt-tut-card">
+            ? `<div class="onboarding-backdrop" id="rt-tut-backdrop"></div>
+               <div class="onboarding-card rt-tutorial-card" id="rt-tut-card">
+                <button class="card-close-x" id="rt-tut-x" type="button" aria-label="Close">✕</button>
                 <img class="breed-portrait lg" src="./portraits/${this.stray.dogData.breedId || 'scruffy_terrier'}.png" alt="${this.stray.dogData.name}" />
                 <div class="onboarding-body">
                   <h3>👀 Watch ${this.stray.dogData.name}'s Body Language & Halo!</h3>
@@ -204,7 +206,7 @@ export class ReadAndTossMiniGame {
                     <div class="cue-box bad"><strong>🔴 Pinned Ears · Low Shiver · Red Halo</strong><span>Nervous! Wait a moment or use <strong>${mName} Calm</strong>!</span></div>
                   </div>
                 </div>
-                <button class="action-btn primary large" id="rt-tut-go" type="button">🦴 Got It — Approach ${this.stray.dogData.name}!</button>
+                <button class="action-btn primary large" id="rt-tut-go" type="button">🦴 Got It!</button>
               </div>`
             : ''
         }
@@ -260,6 +262,9 @@ export class ReadAndTossMiniGame {
 
     container.querySelector('#rt-cancel').addEventListener('click', () => this.onCancel());
     container.querySelector('#rt-tut-go')?.addEventListener('click', () => this._dismissTutorial());
+    container.querySelector('#rt-tut-x')?.addEventListener('click', () => this._dismissTutorial());
+    container.querySelector('#rt-tut-backdrop')?.addEventListener('click', () => this._dismissTutorial());
+    this._ui.tutBackdrop = container.querySelector('#rt-tut-backdrop');
     this._ui.mentorToggle.addEventListener('click', () => this._toggleMentorMenu());
     this._ui.tossBtn.addEventListener('click', () => this.tossTreat());
 
@@ -311,6 +316,7 @@ export class ReadAndTossMiniGame {
     this.showingTutorial = false;
     this.gameState.readAndTossTaught = true;
     this._ui.tutCard?.remove();
+    this._ui.tutBackdrop?.remove();
     this._ui.gesture?.classList.remove('hidden');
     if (this.reticle) this.reticle.visible = true;
     for (const d of this.arcDots) d.visible = true;

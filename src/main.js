@@ -200,6 +200,10 @@ class PawsteadGame {
     this.state.inventory.bouquets = this.state.inventory.bouquets || 0;
     this.state.inventory.shinyTrinkets = this.state.inventory.shinyTrinkets || 0;
     if (this.state.lastRescueDay === undefined) this.state.lastRescueDay = 0;
+    // Migrate pre-overhaul Day 1 saves (0-6 scale) cleanly onto the calm 0-3 scale
+    if (this.state.day === 1 && this.state.day1Beat >= 2 && this.state.sanctuaryDogs.length === 0) {
+      this.state.day1Beat = 1;
+    }
     if (this.state.day2Beat === undefined) {
       if (this.state.day === 2) {
         const hasRamp = (this.state.placedUpgrades || []).some((u) => u.type === 'agility_ramp');
@@ -236,6 +240,9 @@ class PawsteadGame {
     }
 
     this._populateWorldForDay(!fromSave);
+    if (this.state.day === 1 && this.state.day1Beat === 1 && this.state.sanctuaryDogs.length === 0) {
+      this.strayManager.spawnDay1GuidedStray();
+    }
     if (this.state.day === 3 && (this.state.day3Beat || 1) < 2 && this.state.sanctuaryDogs.length > 0) {
       this.state.inviteAdoptersToday = true;
       this.villagerManager.spawnAdoptionVisitorsIfDue(this.state, this.economy, () => {}, true);
@@ -244,17 +251,15 @@ class PawsteadGame {
     this.spatialAudio.playChime([523.25, 659.25, 783.99], 0.07);
     SaveSystem.save(this.state);
 
-    // Rich Interactive Day 1 Visual Onboarding Sequence (fresh start only!)
-    if (!fromSave && this.state.day === 1 && this.state.day1Beat === 0) {
-      this.onboardingTour.startDay1Welcome(
-        this.state,
-        this.villagerManager,
-        (afterRub) => this._startBellyRub(true, null, afterRub),
-        () => {
-          this.state.day1Beat = 1;
-          SaveSystem.save(this.state);
-        }
-      );
+    // Calm Day 1 Opening: Drop straight into the sunlit yard with ZERO forced modal slam!
+    if (this.state.day === 1 && this.state.day1Beat === 0) {
+      const mName = this.state.mentorDog.name;
+      this.dogAI.mentorRig?.setStatusLabel('❤️ Pet me!', 'rgba(255, 240, 210, 0.95)');
+      this.hud.showNudge({
+        portrait: 'golden_mentor',
+        text: `☀️ Welcome to Pawstead! Take a stroll around your yard — tap <strong>${mName}</strong> (or press <strong>E</strong>) to rub their belly whenever you're ready.`,
+        duration: 0
+      });
     }
   }
 
@@ -328,13 +333,36 @@ class PawsteadGame {
   }
 
   _bindGlobalUI() {
-    // Top-right HUD icons
+    const menuEl = document.getElementById('cozy-menu-dropdown');
+    const closeMenu = () => menuEl?.classList.add('hidden');
+
+    document.getElementById('btn-satchel')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeMenu();
+      if (this.started && !this.miniGameHost.isActive) {
+        this.shopModal.openSatchel(this.state, this.gameData, () => {
+          this.shopModal.openRoster(this.state, this.gameData);
+        });
+      }
+    });
+
+    document.getElementById('btn-menu')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (this.started && !this.miniGameHost.isActive) {
+        menuEl?.classList.toggle('hidden');
+      }
+    });
+
+    window.addEventListener('click', () => closeMenu());
+
     document.getElementById('btn-dogs')?.addEventListener('click', () => {
+      closeMenu();
       if (this.started && !this.miniGameHost.isActive) {
         this.shopModal.openRoster(this.state, this.gameData);
       }
     });
     document.getElementById('btn-map')?.addEventListener('click', () => {
+      closeMenu();
       if (this.started && !this.miniGameHost.isActive) {
         this.shopModal.openMiniMap(
           this.state,
@@ -344,9 +372,21 @@ class PawsteadGame {
         );
       }
     });
-    document.getElementById('btn-mute')?.addEventListener('click', () => this._toggleMute());
-    document.getElementById('btn-fullscreen')?.addEventListener('click', () => this._toggleFullscreen());
+    document.getElementById('btn-compass-toggle')?.addEventListener('click', () => {
+      closeMenu();
+      const on = this.hud.toggleCompass();
+      this.hud.toast(on ? '🧭 Compass Shown' : '🧭 Compass Hidden');
+    });
+    document.getElementById('btn-mute')?.addEventListener('click', () => {
+      closeMenu();
+      this._toggleMute();
+    });
+    document.getElementById('btn-fullscreen')?.addEventListener('click', () => {
+      closeMenu();
+      this._toggleFullscreen();
+    });
     document.getElementById('btn-help')?.addEventListener('click', () => {
+      closeMenu();
       if (this.started && !this.miniGameHost.isActive) {
         this.shopModal.openHelp(this.input, () => {
           SaveSystem.clear();
@@ -375,15 +415,12 @@ class PawsteadGame {
         this.feedbackFX.spawnBurst(this.dogAI.mentorPos, 0xFF8B8B, 6, 1.4);
         this.spatialAudio.playBark(true);
         if (this.state.day === 1 && this.state.day1Beat === 0) {
-          this.state.day1Beat = 1;
-          // Smooth 2-second visual camera glide to Barnaby & Pip waiting at the Adoption Gate!
-          if (this.villagerManager.daycareVisitor) {
-            this.cameraRig.playCameraBeat(this.villagerManager.daycareVisitor.pos, 2.0);
-          }
+          this._scheduleDay1StrayReveal();
         }
       }
     });
     this.input.onAction('space', () => {
+      if (this.onboardingTour.dismissActive()) return;
       if (this.miniGameHost.handleAction('space')) return;
       if (this.builder.active) this._confirmBuild();
     });
@@ -434,6 +471,10 @@ class PawsteadGame {
       if (this.builder.active) {
         const hit = this.input.raycastPlaneY(this.cameraRig.camera, 0);
         if (hit) this.builder.moveToWorldPoint(hit, this.state);
+        return;
+      }
+      if (this.started && !this.miniGameHost.isActive && !this.shopModal.isOpen && !this.onboardingTour.active) {
+        this._handleDirectWorldTap();
       }
     });
     this.input.onAction('canvasPointerMove', (e) => {
@@ -481,8 +522,195 @@ class PawsteadGame {
     this.spatialAudio.unlock();
     const muted = this.spatialAudio.toggleMute();
     const btn = document.getElementById('btn-mute');
-    if (btn) btn.textContent = muted ? '🔇' : '🔊';
+    if (btn) btn.textContent = muted ? '🔇 Sound Off' : '🔊 Sound On';
     this.hud.toast(muted ? '🔇 Audio Muted (Visual Ripples Active!)' : '🔊 Spatial Audio On');
+  }
+
+  /**
+   * Direct Tap/Click on 3D NPCs, Dogs, Strays, or Placed Yard Props!
+   * Prevents players from ever getting stuck wondering which button interacts with Barnaby, Milo, or built props.
+   */
+  _handleDirectWorldTap() {
+    if (this.input.joyActive || this.miniGameHost.isActive) return;
+    const hit = this.input.raycastPlaneY(this.cameraRig.camera, 0.4);
+    if (!hit) return;
+    const p = this.player.position;
+    const tapDist = (tx, tz) => dist2D(hit.x, hit.z, tx, tz);
+    const pDist = (tx, tz) => dist2D(p.x, p.z, tx, tz);
+
+    // 1. Tap Barnaby / Daycare Visitor at Gate
+    const dv = this.villagerManager.daycareVisitor;
+    if (dv && tapDist(dv.pos.x, dv.pos.z) < 2.8) {
+      if (pDist(dv.pos.x, dv.pos.z) < 9.0) {
+        this._interactDaycareVisitor();
+      } else {
+        this.hud.toast(`Walk a little closer to ${dv.villager.name.split(' ')[0]} at the Gate!`);
+      }
+      return;
+    }
+
+    // 2. Tap Adoption Visitor at Gate
+    for (const av of this.villagerManager.adoptionVisitors) {
+      if (tapDist(av.pos.x, av.pos.z) < 2.8) {
+        if (pDist(av.pos.x, av.pos.z) < 9.0) {
+          this.shopModal.openAdoptionMatch(
+            this.state,
+            this.gameData,
+            this.economy,
+            av.villager,
+            (dog, villager, offer) => this._completeAdoption(dog, villager, offer)
+          );
+        } else {
+          this.hud.toast(`Walk a little closer to ${av.villager.name.split(' ')[0]} at the Gate!`);
+        }
+        return;
+      }
+    }
+
+    // 3. Tap Milo (Mentor Dog)
+    if (tapDist(this.dogAI.mentorPos.x, this.dogAI.mentorPos.z) < 2.4) {
+      if (pDist(this.dogAI.mentorPos.x, this.dogAI.mentorPos.z) < 8.0) {
+        if (this.state.day === 1 && this.state.day1Beat === 0) {
+          this._startBellyRub(true);
+        } else {
+          this._openMentorCareSubmenu();
+        }
+      } else {
+        this.hud.toast(`Walk a little closer to ${this.state.mentorDog.name}!`);
+      }
+      return;
+    }
+
+    // 4. Tap Sanctuary / Daycare Dog
+    for (const ent of this.dogAI.sanctuaryEntities.values()) {
+      const dp = ent.rig.rootGroup.position;
+      if (tapDist(dp.x, dp.z) < 2.4) {
+        if (pDist(dp.x, dp.z) < 8.0) {
+          this._openDogCareSubmenu(ent);
+        } else {
+          this.hud.toast(`Walk a little closer to ${ent.dog.name}!`);
+        }
+        return;
+      }
+    }
+
+    // 5. Tap Town Resident NPC
+    const npc = this.villagerManager.getClosestTownNPC(hit, 2.6);
+    if (npc) {
+      if (pDist(npc.mesh.group.position.x, npc.mesh.group.position.z) < 8.5) {
+        this._openTownNPCDialogue(npc);
+      } else {
+        this.hud.toast(`Walk a little closer to chat with ${npc.spec.name.split(' ')[0]}!`);
+      }
+      return;
+    }
+
+    // 6. Tap Revealed Wild Stray
+    const nearStray = this.strayManager.getNearestStray(hit);
+    if (nearStray && nearStray.dist < 2.8 && nearStray.stray.revealed && !this.dogAI.leashedRescue) {
+      if (pDist(nearStray.worldPos.x, nearStray.worldPos.z) < 10.5) {
+        const isFull = this.state.sanctuaryDogs.length >= getKennelCapacity(this.state);
+        this._launchReadAndToss(nearStray.stray, isFull);
+      } else {
+        this.hud.toast(`Creep a little closer to ${nearStray.stray.dogData.name}!`);
+      }
+      return;
+    }
+
+    // 7. Tap Placed Interactive Yard Prop (Agility Ramp, Sandbox, Fountain, Feeder, Lights, Kennels!)
+    const tappedProp = this.buildingFactory.getClosestInteractableProp(hit);
+    if (tappedProp && tappedProp.dist < 3.4) {
+      if (pDist(tappedProp.x, tappedProp.z) < 8.5) {
+        if (tappedProp.type === 'agility_ramp') this._startAgilityRampFlow(tappedProp);
+        else if (tappedProp.type === 'rainwater_fountain') this._useSplashFountain(tappedProp);
+        else if (tappedProp.type === 'gravity_feeder') this._useDinnerBell(tappedProp);
+        else if (tappedProp.type === 'string_lights') this._useStringLights(tappedProp);
+        else if (tappedProp.type === 'sandbox_pit') this._useSandboxDig(tappedProp);
+        else if (tappedProp.type === 'wooden_kennel' || tappedProp.type === 'deluxe_kennel') {
+          this._useKennelTuckIn(tappedProp);
+        }
+      } else {
+        this.hud.toast('Walk a little closer to use that yard item!');
+      }
+    }
+  }
+
+  _scheduleDay1StrayReveal() {
+    if (this.state.day !== 1 || this.state.day1Beat !== 0) return;
+    this.state.day1Beat = 1;
+    this.hud.dismissNudge();
+    SaveSystem.save(this.state);
+    // Give 2.4 peaceful seconds of breathing room before Milo hears a stray outside the Gate!
+    setTimeout(() => {
+      if (!this.started || this.state.day !== 1 || this.state.day1Beat !== 1) return;
+      const stray = this.strayManager.spawnDay1GuidedStray();
+      if (stray) {
+        this.spatialAudio.playBark(true);
+        this.hud.showNudge({
+          portrait: 'golden_mentor',
+          text: `🐾 <strong>${this.state.mentorDog.name}</strong> caught a faint whimper outside the Gate! Follow ${this.state.mentorDog.name}'s golden scent trail whenever you're ready.`,
+          duration: 0
+        });
+      }
+    }, 2400);
+  }
+
+  _interactDaycareVisitor() {
+    const dc = this.state.daycare;
+    const p = this.player.position;
+    if (!dc?.active) return;
+    if (!dc.droppedOff) {
+      dc.droppedOff = true;
+      this.villagerManager.dismissDaycareVisitor();
+      this._syncSanctuaryEntities();
+      this.spatialAudio.playChime([523.25, 659.25, 783.99], 0.06);
+      const wishList = (dc.objectives || []).map((w) => w.label).join(' · ');
+      this.hud.toast(
+        `🥐 ${dc.dog.name} joined for Daycare! Wishes: ${wishList} (+15c & +1 ⭐ each at Pickup!).`
+      );
+      SaveSystem.save(this.state);
+    } else if (!dc.pickedUp) {
+      const { total, wishCount } = this._payoutDaycare(false);
+      this.villagerManager.dismissDaycareVisitor();
+      this._syncSanctuaryEntities();
+      this.spatialAudio.playChime([523.25, 659.25, 783.99, 1046.5], 0.065);
+      this.feedbackFX.spawnBurst(p, 0xFFCF70, 14, 2.2);
+      this.hud.toast(
+        `🪙 ${dc.villagerName} picked up ${dc.dog.name}! Earned +${total}c${wishCount ? ` & +${wishCount} ⭐ Rep (${wishCount} Wishes!)` : ''}!`
+      );
+      SaveSystem.save(this.state);
+    }
+  }
+
+  _openTownNPCDialogue(townNpc) {
+    this.spatialAudio.playPop(540);
+    this.shopModal.openNPCDialogue(townNpc, this.state, (npc) => {
+      const comm = npc.spec.commission;
+      if ((this.state.inventory[comm.reqItem] || 0) < comm.reqQty) return;
+      this.state.inventory[comm.reqItem] -= comm.reqQty;
+      this.state.coins += comm.reward;
+      this.state.reputation += 1;
+      this.state.todayLedger.questCoins += comm.reward;
+      this.state.npcCommissionsDone = this.state.npcCommissionsDone || [];
+      this.state.npcCommissionsDone.push(npc.spec.id);
+      this.spatialAudio.playChime([523.25, 659.25, 783.99, 1046.5], 0.06);
+      this.feedbackFX.spawnBurst(npc.mesh.group.position, 0xFFCF70, 12, 2.0);
+      this.feedbackFX.spawnPopup(
+        npc.mesh.group.position,
+        `+${comm.reward} 🪙 +1 ⭐`,
+        '#26562B'
+      );
+      this.hud.toast(
+        `${npc.spec.icon} ${npc.spec.name}: "Thank you so much!" (+${comm.reward} Coins, +1 ⭐ Rep)`
+      );
+      const unlocked = unlockMentorTraitsForReputation(this.state, this.gameData);
+      unlocked.forEach((tr) =>
+        this.hud.toast(`🌟 ${this.state.mentorDog.name} unlocked Mentor Trait: ${tr.label}!`)
+      );
+      const grants = this.economy.checkMayorGrants(this.state);
+      grants.forEach((g) => this.hud.toast(g));
+      SaveSystem.save(this.state);
+    });
   }
 
   _handleBuildToggle() {
@@ -504,14 +732,15 @@ class PawsteadGame {
       this.hud.toast(`🔨 Placed ${rec.type.replace(/_/g, ' ')} in your Sanctuary!`);
       if (rec.type === 'agility_ramp' && this.state.day === 2 && (this.state.day2Beat || 0) <= 2) {
         this.state.day2Beat = 3;
-        const rampW = mapToWorld(rec.x, rec.z);
-        this.onboardingTour.showStepCard({
-          portrait: this.state.sanctuaryDogs?.[0]?.breedId || 'scruffy_terrier',
-          title: 'Day 2 (Step 3/4) · 🏃 Run the Agility Ramp!',
-          body: 'Your new <strong>Wooden Agility Ramp</strong> is built! Walk right up to it and press Interact to run your pup over the jumps!',
-          buttonLabel: '🏃 Try Agility Ramp!',
-          focusWorldPos: rampW
-        });
+        setTimeout(() => {
+          if (this.state.day === 2 && this.state.day2Beat === 3) {
+            this.hud.showNudge({
+              portrait: this.state.sanctuaryDogs?.[0]?.breedId || 'scruffy_terrier',
+              text: '🏃 Your <strong>Agility Ramp</strong> is ready! Walk up to it whenever you’re ready to run your pup over the jumps.',
+              duration: 12000
+            });
+          }
+        }, 1400);
       }
       SaveSystem.save(this.state);
     });
@@ -579,37 +808,17 @@ class PawsteadGame {
       };
     }
 
-    // 3. Daycare Visitor at Adoption Gate
+    // 3. Daycare Visitor at Adoption Gate (Generous 5.5u radius so it's effortless from inside OR outside gate!)
     if (
       this.villagerManager.daycareVisitor &&
-      dist2D(p.x, p.z, this.villagerManager.daycareVisitor.pos.x, this.villagerManager.daycareVisitor.pos.z) < 4.4
+      dist2D(p.x, p.z, this.villagerManager.daycareVisitor.pos.x, this.villagerManager.daycareVisitor.pos.z) < 5.5
     ) {
       const dc = this.state.daycare;
       if (!dc.droppedOff) {
         return {
           label: `Welcome ${dc.villagerName} & Daycare Dog ${dc.dog.name}`,
           shortLabel: 'Daycare',
-          action: () => {
-            dc.droppedOff = true;
-            this.villagerManager.dismissDaycareVisitor();
-            this._syncSanctuaryEntities();
-            this.spatialAudio.playChime([523.25, 659.25, 783.99], 0.06);
-            const wishList = (dc.objectives || []).map((w) => w.label).join(' · ');
-            this.hud.toast(
-              `🥐 ${dc.dog.name} joined for Daycare! Wishes: ${wishList} (+15c & +1 ⭐ each at Pickup!).`
-            );
-            if (this.state.day === 1 && this.state.day1Beat <= 1) {
-              this.state.day1Beat = 2;
-              this.onboardingTour.showStepCard({
-                portrait: 'corgi',
-                title: `Day 1 (Step 2/6) · 🍲 Prep ${dc.dog.name}'s Meal!`,
-                body: `Walk to the steaming <strong>Meal Bench</strong> inside your yard to mix ${dc.dog.name}'s bowl — watch out for their sneaky snout trying to steal a bite!`,
-                buttonLabel: '🍲 Go to Meal Bench!',
-                focusWorldPos: LANDMARKS.mealBench
-              });
-            }
-            SaveSystem.save(this.state);
-          }
+          action: () => this._interactDaycareVisitor()
         };
       } else if (!dc.pickedUp) {
         const doneWishes = (dc.objectives || []).filter((w) => w.done).length;
@@ -617,26 +826,7 @@ class PawsteadGame {
         return {
           label: `Hand Over ${dc.dog.name} to ${dc.villagerName} (+${dc.payout + estBonus}c${doneWishes ? `, +${doneWishes} ⭐` : ''})`,
           shortLabel: 'Pickup',
-          action: () => {
-            const { total, wishCount } = this._payoutDaycare(false);
-            this.villagerManager.dismissDaycareVisitor();
-            this._syncSanctuaryEntities();
-            this.spatialAudio.playChime([523.25, 659.25, 783.99, 1046.5], 0.065);
-            this.feedbackFX.spawnBurst(p, 0xFFCF70, 14, 2.2);
-            this.hud.toast(
-              `🪙 ${dc.villagerName} picked up ${dc.dog.name}! Earned +${total}c${wishCount ? ` & +${wishCount} ⭐ Rep (${wishCount} Wishes!)` : ''}!`
-            );
-            if (this.state.day === 1) {
-              this.onboardingTour.showStepCard({
-                portrait: 'golden_mentor',
-                title: '🎉 Day 1 Complete!',
-                body: `Amazing work! Walk up to your <strong>Cabin Porch</strong> to rest and view your Daily Ledger — tomorrow on <strong>Day 2</strong>, you’ll explore & forage timber, build an Agility Ramp, and train your rescue pup!`,
-                buttonLabel: '🌙 Head to Cabin Porch!',
-                focusWorldPos: LANDMARKS.cabinDoor
-              });
-            }
-            SaveSystem.save(this.state);
-          }
+          action: () => this._interactDaycareVisitor()
         };
       }
     }
@@ -844,8 +1034,8 @@ class PawsteadGame {
       return yardCandidates[0].promptObj;
     }
 
-    // 5b. Adoption Gate Signboard (Invite/Pause Adopters on demand!)
-    if (dist2D(p.x, p.z, LANDMARKS.donationBox.x, LANDMARKS.donationBox.z) < 3.6) {
+    // 5b. Adoption Gate Signboard (Hidden on Day 1 so it never distracts or steals focus at the Gate!)
+    if (this.state.day >= 2 && dist2D(p.x, p.z, LANDMARKS.donationBox.x, LANDMARKS.donationBox.z) < 3.4) {
       return {
         label: 'Adoption Gate Signboard (Adopter Pacing)',
         shortLabel: 'Gate',
@@ -939,36 +1129,7 @@ class PawsteadGame {
       return {
         label: `Chat with ${townNpc.spec.name}`,
         shortLabel: 'Chat 💬',
-        action: () => {
-          this.spatialAudio.playPop(540);
-          this.shopModal.openNPCDialogue(townNpc, this.state, (npc) => {
-            const comm = npc.spec.commission;
-            if ((this.state.inventory[comm.reqItem] || 0) < comm.reqQty) return;
-            this.state.inventory[comm.reqItem] -= comm.reqQty;
-            this.state.coins += comm.reward;
-            this.state.reputation += 1;
-            this.state.todayLedger.questCoins += comm.reward;
-            this.state.npcCommissionsDone = this.state.npcCommissionsDone || [];
-            this.state.npcCommissionsDone.push(npc.spec.id);
-            this.spatialAudio.playChime([523.25, 659.25, 783.99, 1046.5], 0.06);
-            this.feedbackFX.spawnBurst(npc.mesh.group.position, 0xFFCF70, 12, 2.0);
-            this.feedbackFX.spawnPopup(
-              npc.mesh.group.position,
-              `+${comm.reward} 🪙 +1 ⭐`,
-              '#26562B'
-            );
-            this.hud.toast(
-              `${npc.spec.icon} ${npc.spec.name}: "Thank you so much!" (+${comm.reward} Coins, +1 ⭐ Rep)`
-            );
-            const unlocked = unlockMentorTraitsForReputation(this.state, this.gameData);
-            unlocked.forEach((tr) =>
-              this.hud.toast(`🌟 ${this.state.mentorDog.name} unlocked Mentor Trait: ${tr.label}!`)
-            );
-            const grants = this.economy.checkMayorGrants(this.state);
-            grants.forEach((g) => this.hud.toast(g));
-            SaveSystem.save(this.state);
-          });
-        }
+        action: () => this._openTownNPCDialogue(townNpc)
       };
     }
 
@@ -1012,7 +1173,7 @@ class PawsteadGame {
             this.feedbackFX.spawnPopup(forage.worldPos, `${forage.meta.icon} +1`);
             this.hud.toast(`Collected ${forage.meta.icon} +1 ${forage.meta.label}!`);
 
-            // Day 2 Step 1 -> Step 2: Once player has explored & foraged 4 Fallen Timber, guide them to Oak & Hammer!
+            // Day 2 Step 1 -> Step 2: Gentle non-blocking nudge once player foraged 4 Fallen Timber!
             if (
               forage.meta.key === 'timber' &&
               this.state.day === 2 &&
@@ -1020,12 +1181,10 @@ class PawsteadGame {
               (this.state.inventory.timber || 0) >= 4
             ) {
               this.state.day2Beat = 2;
-              this.onboardingTour.showStepCard({
+              this.hud.showNudge({
                 portrait: 'golden_mentor',
-                title: 'Day 2 (Step 2/4) · 🔨 Buy & Place the Agility Ramp!',
-                body: 'Nice foraging — you’ve got 4 Timber! Head <strong>East to Willowbrook Village</strong>, buy the <strong>Wooden Agility Ramp</strong> at <strong>Oak & Hammer</strong> (60c + 4 🪵), then return to your yard and press <strong>Build [B]</strong> to place it!',
-                buttonLabel: '🏘️ Head East to Oak & Hammer!',
-                focusWorldPos: LANDMARKS.oakShop
+                text: '🔨 You gathered <strong>4 Timber</strong>! Head <strong>East to Willowbrook Village</strong> to buy the <strong>Wooden Agility Ramp</strong> at Oak & Hammer.',
+                duration: 14000
               });
             }
 
@@ -1066,11 +1225,19 @@ class PawsteadGame {
       };
     }
 
-    // 10. Interactive Personal Mentor Dog (Milo) Care & Play Menu!
+    // 10. Interactive Personal Mentor Dog (Milo) — on Day 1 Beat 0, go straight into cozy Belly Rub!
     if (dist2D(p.x, p.z, this.dogAI.mentorPos.x, this.dogAI.mentorPos.z) < 3.8) {
+      const mName = this.state.mentorDog.name;
+      if (this.state.day === 1 && this.state.day1Beat === 0) {
+        return {
+          label: `Rub ${mName}'s Belly ❤️`,
+          shortLabel: `Pet ${mName}`,
+          action: () => this._startBellyRub(true)
+        };
+      }
       return {
-        label: `Bond & Play with ${this.state.mentorDog.name}`,
-        shortLabel: this.state.mentorDog.name,
+        label: `Bond & Play with ${mName}`,
+        shortLabel: mName,
         action: () => this._openMentorCareSubmenu()
       };
     }
@@ -1090,28 +1257,23 @@ class PawsteadGame {
     }
   }
 
-  _advanceDay1BondAndFinish() {
-    if (this.state.day !== 1 || this.state.day1Beat !== 5) return;
-    this.state.day1Beat = 6;
-    this.state.timeOfDay = Math.max(this.state.timeOfDay, 16.75 * 60);
-    if (this.state.daycare?.droppedOff && !this.state.daycare.pickedUp) {
-      this.villagerManager.respawnDaycarePickupVisitor(this.state);
-      this.onboardingTour.showStepCard({
-        portrait: 'corgi',
-        title: `Day 1 (Step 6/6) · 🪙 Barnaby's Here for ${this.state.daycare.dog.name}!`,
-        body: `Golden hour! Walk to the <strong>Adoption Gate</strong> to hand ${this.state.daycare.dog.name} back to Barnaby and collect your Daycare pay & Wish tips, then rest at your Cabin Porch!`,
-        buttonLabel: '🪙 Meet Barnaby at Gate!',
-        focusWorldPos: this.villagerManager.daycareVisitor?.pos || LANDMARKS.adoptionGate
-      });
-    } else {
-      this.onboardingTour.showStepCard({
-        portrait: 'golden_mentor',
-        title: '🎉 Day 1 Complete!',
-        body: 'Walk to your <strong>Cabin Porch</strong> to wrap up Day 1 — tomorrow on <strong>Day 2</strong> you’ll forage timber, build an Agility Ramp, and train your rescue!',
-        buttonLabel: '🌙 Head to Cabin Porch!',
-        focusWorldPos: LANDMARKS.cabinDoor
-      });
-    }
+  _advanceDay1BondAndFinish(markBonded = true) {
+    if (this.state.day !== 1 || this.state.day1Beat !== 2) return;
+    const pup = this.state.sanctuaryDogs?.[0];
+    if (!pup) return;
+    if (markBonded) pup.bondedDay1 = true;
+    if (!pup.bathedSinceArrival || !(pup.fedToday || pup.bondedDay1)) return;
+    this.state.day1Beat = 3;
+    this.state.timeOfDay = Math.max(this.state.timeOfDay, 17.5 * 60);
+    setTimeout(() => {
+      if (this.state.day === 1) {
+        this.hud.showNudge({
+          portrait: pup.breedId || 'scruffy_terrier',
+          text: `✨ <strong>${pup.name}</strong> is clean, happy & settled! Enjoy the yard as long as you like, or head to your <strong>Cabin Porch</strong> to start Day 2.`,
+          duration: 0
+        });
+      }
+    }, 2000);
   }
 
   _startBellyRub(isMentor, dogEnt = null, onDone = null) {
@@ -1133,7 +1295,7 @@ class PawsteadGame {
         if (isMentor) {
           this.dogAI.petMentor(dogName);
           if (this.state.day === 1 && this.state.day1Beat === 0) {
-            this.state.day1Beat = 1;
+            this._scheduleDay1StrayReveal();
           }
         } else if (dogEnt) {
           const dog = dogEnt.dog;
@@ -1283,13 +1445,15 @@ class PawsteadGame {
             rescue.dailyFocus = Math.max(rescue.dailyFocus || 1, (rescue.trainedToday || 0) + 1);
           }
           const pupName = rescue?.name || 'your rescue pup';
-          this.onboardingTour.showStepCard({
-            portrait: rescue?.breedId || 'scruffy_terrier',
-            title: `Day 2 (Step 4/4) · 🔔 Train ${pupName} with ${this.state.mentorDog.name}!`,
-            body: `${awardedBonus ? 'Awesome ramp run (+40 🪙 & +1 ⭐)! ' : 'Awesome ramp run! '}Now walk to the sparkling <strong>Training Lawn</strong> in your yard for <strong>Lead & Mirror</strong> training so ${pupName} learns a positive trait for Adoption Day tomorrow!`,
-            buttonLabel: '🔔 Go to Training Lawn!',
-            focusWorldPos: LANDMARKS.trainingLawn
-          });
+          setTimeout(() => {
+            if (this.state.day === 2 && this.state.day2Beat === 4) {
+              this.hud.showNudge({
+                portrait: rescue?.breedId || 'scruffy_terrier',
+                text: `🔔 ${awardedBonus ? '+40 🪙 & +1 ⭐! ' : ''}Next, walk to the sparkling <strong>Training Lawn</strong> to teach <strong>${pupName}</strong> a trait for Adoption Day tomorrow!`,
+                duration: 15000
+              });
+            }
+          }, 2000);
         }
         SaveSystem.save(this.state);
       });
@@ -1636,16 +1800,20 @@ class PawsteadGame {
             ? `✨ ${dog.name} is Sparkling Clean! (+18% Trust, +15% Wellness)`
             : `🫧 ${dog.name} is clean and fluffy! (+10% Trust)`
         );
-        if (this.state.day === 1 && this.state.day1Beat >= 3 && this.state.day1Beat < 5) {
-          this.state.day1Beat = 5;
-          const ent = this.dogAI.sanctuaryEntities.get(dog.id);
-          this.onboardingTour.showStepCard({
-            portrait: dog.breedId || 'scruffy_terrier',
-            title: `Day 1 (Step 5/6) · ❤️ Feed or Play with ${dog.name}!`,
-            body: `${dog.name} is clean and fluffy! Now bond with them: walk up to <strong>${dog.name}</strong> for a <strong>Belly Rub / Tug-of-War</strong>, or prep them a warm meal at the <strong>Meal Bench</strong>!`,
-            buttonLabel: `❤️ Bond with ${dog.name}!`,
-            focusWorldPos: ent ? ent.rig.rootGroup.position : LANDMARKS.mealBench
-          });
+        if (this.state.day === 1 && this.state.day1Beat === 2) {
+          if (dog.fedToday || dog.bondedDay1) {
+            this._advanceDay1BondAndFinish(false);
+          } else {
+            setTimeout(() => {
+              if (this.state.day === 1 && this.state.day1Beat === 2) {
+                this.hud.showNudge({
+                  portrait: dog.breedId || 'scruffy_terrier',
+                  text: `💛 <strong>${dog.name}</strong> is clean & fluffy! Cook them a meal at the <strong>Kitchen Bench</strong> or play together — then rest at your Cabin whenever you're ready.`,
+                  duration: 14000
+                });
+              }
+            }, 2200);
+          }
         }
         SaveSystem.save(this.state);
       });
@@ -1754,31 +1922,6 @@ class PawsteadGame {
             ? `🍲 Pack Batch Meal served to all ${targets.length} dogs!${waitMsg}${extraMsg}`
             : `🍲 Served ${dog.name}!${waitMsg}${extraMsg}`
         );
-        if (this.state.day === 1 && this.state.day1Beat === 2) {
-          const s1 = this.strayManager.activeStrays[0];
-          if (s1) {
-            this.state.day1Beat = 3;
-            this.onboardingTour.showStepCard({
-              portrait: 'golden_mentor',
-              title: `Day 1 (Step 3/6) · 🐾 Follow ${this.state.mentorDog.name}'s Golden Scent Trail!`,
-              body: `${this.state.mentorDog.name} just caught a shy stray's scent north of your Gate! Follow ${this.state.mentorDog.name}'s glowing wisps out the Gate — they'll wait for you along the way!`,
-              buttonLabel: `🐾 Follow ${this.state.mentorDog.name}!`,
-              focusWorldPos: s1.worldPos
-            });
-          } else if (this.state.sanctuaryDogs.some((d) => !d.bathedSinceArrival)) {
-            this.state.day1Beat = 4;
-            this.onboardingTour.showStepCard({
-              portrait: 'scruffy_terrier',
-              title: 'Day 1 (Step 4/6) · 🫧 Warm Bath at the Wash Tub!',
-              body: 'Walk over to the bubbling <strong>Wash Tub</strong> to scrub off the mud and pluck out burrs!',
-              buttonLabel: '🫧 Go to Wash Tub!',
-              focusWorldPos: LANDMARKS.washTub
-            });
-          } else {
-            this.state.day1Beat = 5;
-            this._advanceDay1BondAndFinish();
-          }
-        }
         SaveSystem.save(this.state);
       });
     };
@@ -1865,13 +2008,15 @@ class PawsteadGame {
           if (this.state.day === 2 && (this.state.day2Beat || 0) <= 4) {
             this.state.day2Beat = 5;
             this.state.timeOfDay = Math.max(this.state.timeOfDay, 16.75 * 60);
-            this.onboardingTour.showStepCard({
-              portrait: dog.breedId || 'scruffy_terrier',
-              title: `🌟 Day 2 Complete! ${dog.name} Is Adoption-Ready!`,
-              body: `You foraged timber, built the Agility Ramp, and trained <strong>${dog.name}</strong>! Finish up any yard play or Daycare pickup, then rest at your <strong>Cabin Porch</strong> — tomorrow on <strong>Day 3</strong>, a loving adopter is coming to meet them!`,
-              buttonLabel: '🌙 Rest at Cabin Porch!',
-              focusWorldPos: LANDMARKS.cabinDoor
-            });
+            setTimeout(() => {
+              if (this.state.day === 2) {
+                this.hud.showNudge({
+                  portrait: dog.breedId || 'scruffy_terrier',
+                  text: `🌟 <strong>${dog.name}</strong> is trained & adoption-ready! Rest at your <strong>Cabin Porch</strong> whenever you’re ready for Adoption Day tomorrow.`,
+                  duration: 0
+                });
+              }
+            }, 2200);
           }
           this._syncSanctuaryEntities();
           SaveSystem.save(this.state);
@@ -2004,32 +2149,32 @@ class PawsteadGame {
         const hasRamp = (this.state.placedUpgrades || []).some((u) => u.type === 'agility_ramp');
         const hasPendingRamp = this.state.pendingBuildItem?.id === 'agility_ramp';
         const timber = this.state.inventory.timber || 0;
+        const dcNote = this.state.daycare?.active
+          ? ` Also, <strong>Barnaby</strong> is at your Gate with <strong>${this.state.daycare.dog.name}</strong> for Daycare (+${this.state.daycare.payout}c)!`
+          : '';
         if (hasRamp) {
           this.state.day2Beat = 3;
           this.onboardingTour.showStepCard({
             portrait: this.state.sanctuaryDogs?.[0]?.breedId || 'scruffy_terrier',
-            title: 'Day 2 (Step 3/4) · 🏃 Run Your Agility Ramp!',
-            body: 'Walk up to your Wooden Agility Ramp to run your pup over the jumps, then train them at the Training Lawn!',
+            title: '☀️ Day 2 · Run Your Agility Ramp & Train!',
+            body: `Walk up to your Wooden Agility Ramp to run your pup over the jumps, then train them at the Training Lawn!${dcNote}`,
             buttonLabel: '🏃 Let’s Go!'
           });
         } else if (hasPendingRamp || timber >= 4) {
           this.state.day2Beat = 2;
           this.onboardingTour.showStepCard({
             portrait: 'golden_mentor',
-            title: 'Day 2 (Step 2/4) · 🔨 Build an Agility Ramp!',
-            body: hasPendingRamp
-              ? 'You already bought the <strong>Wooden Agility Ramp</strong>! Press <strong>Build [B]</strong> in your yard to place it, then run your pup over the jumps!'
-              : 'Today’s goal: build an <strong>Agility Ramp</strong> and train your rescue pup! You already have 4 Timber — head <strong>East to Oak & Hammer</strong> in Willowbrook Village to buy it (60c + 4 🪵)!',
-            buttonLabel: hasPendingRamp ? '🔨 Place in Yard!' : '🏘️ Head to Oak & Hammer!',
-            focusWorldPos: hasPendingRamp ? LANDMARKS.sanctuaryCenter : LANDMARKS.oakShop
+            title: '☀️ Day 2 · Build an Agility Ramp!',
+            body: `${hasPendingRamp ? 'Press <strong>Build [B]</strong> in your yard to place your Wooden Agility Ramp!' : 'Head <strong>East to Oak & Hammer</strong> in Willowbrook Village to buy a <strong>Wooden Agility Ramp</strong> (60c + 4 🪵), then train your rescue!'}${dcNote}`,
+            buttonLabel: '🐾 Got It!'
           });
         } else {
           this.state.day2Beat = 1;
           this.onboardingTour.showStepCard({
             portrait: 'golden_mentor',
-            title: 'Day 2 (Step 1/4) · 🪵 Explore & Forage Timber!',
-            body: `Today’s goal: build a <strong>Wooden Agility Ramp</strong> (60c + 4 🪵) and train your rescue! You have <strong>${timber}/4 Timber</strong> — head out into the sunlit valley (Woods North or Creek West) to explore & forage Fallen Timber!`,
-            buttonLabel: '🌲 Explore & Forage!'
+            title: '☀️ Day 2 · Explore, Forage Timber & Build!',
+            body: `Today’s goal: forage <strong>Fallen Timber (${timber}/4 🪵)</strong> in the valley, buy a <strong>Wooden Agility Ramp</strong> in Willowbrook (East), and train your rescue!${dcNote}`,
+            buttonLabel: '🌲 Let’s Explore!'
           });
         }
       } else if (this.state.day === 3) {
@@ -2099,7 +2244,7 @@ class PawsteadGame {
       this.player.position
     );
     const holdDemoClock =
-      (this.state.day === 1 && this.state.day1Beat < 6) ||
+      (this.state.day === 1 && this.state.day1Beat < 3) ||
       (this.state.day === 2 && (this.state.day2Beat || 1) < 5);
     if (holdDemoClock) {
       // Hold Day 2 at 16:45 so Daycare Pickup (16:30) still arrives if player needs coins for the Agility Ramp!
@@ -2138,15 +2283,19 @@ class PawsteadGame {
         this.hud.toast(
           `🏡 Welcome home, ${dogData.name}! Give them a warm bath at the Wash Tub.`
         );
-        if (this.state.day === 1 && this.state.day1Beat >= 2 && this.state.day1Beat < 4) {
-          this.state.day1Beat = 4;
-          this.onboardingTour.showStepCard({
-            portrait: dogData.breedId || 'scruffy_terrier',
-            title: `Day 1 (Step 4/6) · 🫧 Give ${dogData.name} a Warm Bath!`,
-            body: `${dogData.name} made it home safe, but they're covered in mud & burrs! Walk to the bubbling <strong>Wash Tub</strong> to scrub them clean!`,
-            buttonLabel: '🫧 Go to Wash Tub!',
-            focusWorldPos: LANDMARKS.washTub
-          });
+        if (this.state.day === 1 && this.state.day1Beat < 2) {
+          this.state.day1Beat = 2;
+          this.hud.dismissNudge();
+          // Give 2.6 peaceful seconds to watch your rescue wag & explore the yard before nudging!
+          setTimeout(() => {
+            if (this.state.day === 1 && this.state.day1Beat === 2) {
+              this.hud.showNudge({
+                portrait: dogData.breedId || 'scruffy_terrier',
+                text: `🏡 <strong>${dogData.name}</strong> is home! Take your time — give them a warm bath at the <strong>Wash Tub</strong>, cook a meal at the <strong>Kitchen</strong>, or play in the yard.`,
+                duration: 0
+              });
+            }
+          }, 2600);
         }
         SaveSystem.save(this.state);
       }
@@ -2166,17 +2315,19 @@ class PawsteadGame {
     const nearestStray = this.strayManager.getNearestStray(this.player.position);
 
     // Day 1 Visual Sneak Lesson: when Milo leads you close to Biscuit (S1) for the first time,
-    // pause gently to teach Sneak & soft footsteps in the same storybook style!
+    // reveal the Sneak button and show one crisp, tap-anywhere-to-dismiss visual Sneak card!
     if (
       !pausedClock &&
       this.state.day === 1 &&
-      this.state.day1Beat === 3 &&
+      this.state.day1Beat === 1 &&
       !this.state.day1SneakTaught &&
       nearestStray &&
       nearestStray.stray.nodeId === 'S1' &&
       nearestStray.dist < 15.5
     ) {
       this.state.day1SneakTaught = true;
+      this.state.sneakUnlocked = true;
+      this.hud.dismissNudge();
       SaveSystem.save(this.state);
       this.onboardingTour.startSneakLesson(
         this.state,
@@ -2305,7 +2456,8 @@ class PawsteadGame {
       this.player.yaw,
       this.strayManager,
       this.villagerManager,
-      this.dogAI.leashedRescue
+      this.dogAI.leashedRescue,
+      this.builder.active
     );
 
     this.input.clearFrame();

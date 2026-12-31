@@ -253,8 +253,8 @@ export class VillagerManager {
         const vCfg = this.getVillagerConfig(gameState.daycare.villagerId);
         const vis = createVillagerMesh(vCfg);
         const gate = LANDMARKS.adoptionGate;
-        const wx = gate.x - 2.2;
-        const wz = gate.z - 2.5;
+        const wx = gate.x - 1.4;
+        const wz = gate.z - 1.7;
         vis.group.position.set(wx, getTerrainHeight(wx, wz), wz);
         vis.setLabel(`🥐 ${vCfg.name.split(' ')[0]} (Daycare)`);
         this.scene.add(vis.group);
@@ -492,8 +492,8 @@ export class VillagerManager {
     const vCfg = this.getVillagerConfig(gameState.daycare.villagerId);
     const vis = createVillagerMesh(vCfg);
     const gate = LANDMARKS.adoptionGate;
-    const wx = gate.x - 2.2;
-    const wz = gate.z - 2.5;
+    const wx = gate.x - 1.4;
+    const wz = gate.z - 1.7;
     vis.group.position.set(wx, getTerrainHeight(wx, wz), wz);
     vis.setLabel(`🪙 ${vCfg.name.split(' ')[0]} (Pickup!)`);
     this.scene.add(vis.group);
