@@ -137,9 +137,8 @@ export class WorldSignifiers {
     if (state.day === 2) {
       // Step 1 (Forage Timber): NO arrow — let the player explore & forage freely!
       if (state.day2Beat === 2) {
-        return state.pendingBuildItem?.id === 'agility_ramp'
-          ? LANDMARKS.sanctuaryCenter
-          : LANDMARKS.oakShop;
+        if (state.pendingBuildItem?.id === 'agility_ramp') return LANDMARKS.sanctuaryCenter;
+        return (state.inventory?.timber || 0) >= 4 ? LANDMARKS.oakShop : null;
       }
       if (state.day2Beat === 3) {
         const ramp = (state.placedUpgrades || []).find((u) => u.type === 'agility_ramp');
@@ -154,9 +153,15 @@ export class WorldSignifiers {
       }
       return null;
     }
-    if (state.day === 3 && (state.day3Beat || 1) < 2) {
-      if (villagerManager.adoptionVisitors.length > 0) return villagerManager.adoptionVisitors[0].pos;
-      return LANDMARKS.adoptionGate;
+    if (state.day === 3) {
+      const d3 = state.day3Beat || 1;
+      if (d3 === 1 && state.sanctuaryDogs.length > 0) {
+        return LANDMARKS.trainingLawn;
+      }
+      if (d3 === 2) {
+        if (villagerManager.adoptionVisitors.length > 0) return villagerManager.adoptionVisitors[0].pos;
+        return LANDMARKS.adoptionGate;
+      }
     }
     if (villagerManager.rescueDropoffVisitor) return villagerManager.rescueDropoffVisitor.pos;
     if (villagerManager.daycareVisitor?.isPickup) return villagerManager.daycareVisitor.pos;

@@ -2253,3 +2253,115 @@ body.touch-mode #interact-text {
     font-size: 11px;
   }
 }
+
+/* ---------- Adoption Showcase Mini-Game & Confetti Celebration ---------- */
+.showcase-hearts {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 20px;
+}
+
+.showcase-heart {
+  display: inline-block;
+  transition: transform 0.25s cubic-bezier(0.22, 1.4, 0.36, 1);
+}
+
+.showcase-heart.pop {
+  animation: heartPop 0.45s cubic-bezier(0.22, 1.5, 0.36, 1);
+}
+
+@keyframes heartPop {
+  0% { transform: scale(0.7); }
+  55% { transform: scale(1.42); }
+  100% { transform: scale(1); }
+}
+
+.showcase-skill-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--timber-dark);
+  margin-bottom: 4px;
+}
+
+.adopt-confirm-card,
+.adopt-celebrate-banner {
+  position: relative;
+  z-index: 65;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: min(640px, 94vw);
+  margin: 0 auto 8px;
+  padding: 14px 18px;
+  background: var(--parchment);
+  border: 3px solid var(--amber-bright);
+  box-shadow: 0 12px 32px rgba(45, 28, 12, 0.35);
+}
+
+.adopt-confirm-body {
+  flex: 1;
+}
+
+.adopt-confirm-body h3 {
+  margin: 0 0 4px;
+  font-size: 17px;
+  font-weight: 900;
+  color: var(--timber-dark);
+}
+
+.adopt-confirm-body p {
+  margin: 0 0 8px;
+  font-size: 13.5px;
+  color: var(--ink);
+  line-height: 1.35;
+}
+
+.adopt-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.adopt-yes-btn {
+  animation: cozyAdoptPulse 1.5s ease-in-out infinite;
+}
+
+@keyframes cozyAdoptPulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 4px 14px rgba(79, 154, 87, 0.35); }
+  50% { transform: scale(1.03); box-shadow: 0 6px 22px rgba(255, 207, 112, 0.65); }
+}
+
+.confetti-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 60;
+}
+
+@media (max-height: 520px), (max-width: 900px) {
+  .adopt-confirm-card,
+  .adopt-celebrate-banner {
+    padding: 8px 12px;
+    gap: 10px;
+    margin-bottom: 4px;
+  }
+  .adopt-confirm-card .breed-portrait.lg,
+  .adopt-celebrate-banner .breed-portrait.lg {
+    width: 52px;
+    height: 52px;
+  }
+  .adopt-confirm-body h3 {
+    font-size: 14px;
+  }
+  .adopt-confirm-body p {
+    font-size: 12px;
+    margin-bottom: 5px;
+  }
+}

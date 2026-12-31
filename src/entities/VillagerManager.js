@@ -446,8 +446,11 @@ export class VillagerManager {
     const hasReadyDog = (gameState.sanctuaryDogs || []).some((d) => economy.isDogAdoptable(d));
     const hour = gameState.timeOfDay / 60;
 
-    // Never rush players early: wait until Day 3+ at 15:30 with a ready dog, OR explicit Gate Invite!
+    // Never rush players early:
+    // - On Day 3, wait until after the player completes morning training (day3Beat >= 2)!
+    // - Otherwise wait until Day 3+ at 15:30 with a ready dog, OR explicit Gate Invite!
     if (!forceNow) {
+      if (gameState.day === 3 && (gameState.day3Beat || 1) < 2) return;
       if (gameState.day < 3 && !gameState.inviteAdoptersToday) return;
       if (!hasReadyDog) return;
       if (hour < 15.5 && !gameState.inviteAdoptersToday) return;

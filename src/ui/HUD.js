@@ -27,6 +27,8 @@ export class HUD {
     this.elNudgeAction = document.getElementById('cozy-nudge-action');
     this._nudgeActionFn = null;
     this._nudgeTimer = null;
+    this._suppressAutoUntil = 0;
+    this._hiddenByOverlay = false;
     this._lastStepKey = '';
     this._dismissedStepKey = '';
     this.elNudgeAction?.addEventListener('click', (e) => {
@@ -95,6 +97,15 @@ export class HUD {
     this.elNudge?.classList.add('hidden');
   }
 
+  /**
+   * Immediately hides the current instruction popup the instant the player performs the action,
+   * and gives a brief calm pause before the next step (if any) appears.
+   */
+  completeStepAndHide(pauseMs = 2000) {
+    this.dismissNudge();
+    this._suppressAutoUntil = performance.now() + pauseMs;
+  }
+
   toast(message, kind = 'ok') {
     if (!this.elToastStack) return;
     const div = document.createElement('div');
@@ -144,7 +155,7 @@ export class HUD {
     }
   }
 
-  update(state, playerPos, playerYaw, strayManager, villagerManager, leashedRescue, builderActive = false) {
+  update(state, playerPos, playerYaw, strayManager, villagerManager, leashedRescue, builderActive = false, modalOpen = false) {
     this.elDay.textContent = `Day ${state.day}`;
     this.elClock.textContent = this.formatClock(state.timeOfDay);
     this.elWeather.textContent = state.weather === 'sunshower' ? '🌦️' : '☀️';
@@ -159,7 +170,7 @@ export class HUD {
     if (this.compassEnabled) {
       this._updateCompass(state, playerPos, strayManager, villagerManager);
     }
-    this._updateObjective(state, leashedRescue, villagerManager);
+    this._updateObjective(state, leashedRescue, villagerManager, strayManager, playerPos, builderActive, modalOpen);
   }
 
   _updateCompass(state, playerPos, strayManager, villagerManager) {
@@ -218,8 +229,23 @@ export class HUD {
     this.elObjective?.classList.add('hidden');
   }
 
-  _updateObjective(state, leashedRescue, villagerManager) {
+  _updateObjective(state, leashedRescue, villagerManager, strayManager = null, playerPos = null, builderActive = false, modalOpen = false) {
     this.elObjective?.classList.add('hidden');
+    // Immediately hide instruction popup while the player is actively placing a build or inside a shop/menu modal!
+    if (builderActive || modalOpen) {
+      this._hiddenByOverlay = true;
+      this.dismissNudge();
+      return;
+    }
+    // Auto-clear Day 3 Finale once the player walks into Willowbrook Village to see their adopted pup!
+    if (this._lastStepKey === 'd3_finale' && playerPos && playerPos.x > 42) {
+      this._dismissedStepKey = 'd3_finale';
+      this.dismissNudge();
+      return;
+    }
+    if (performance.now() < this._suppressAutoUntil) return;
+    const returningFromOverlay = this._hiddenByOverlay;
+    this._hiddenByOverlay = false;
 
     const mName = state.mentorDog.name;
     const pup = state.sanctuaryDogs?.[0];
@@ -248,12 +274,20 @@ export class HUD {
           portrait: 'golden_mentor',
           text: `☀️ Welcome to Pawstead! Explore your yard and tap <strong>${mName}</strong> (or press <strong>E</strong>) to rub their belly.`
         };
-      } else if (beat === 1) {
-        next = {
-          key: 'd1_b1',
-          portrait: 'golden_mentor',
-          text: `🐾 <strong>${mName}</strong> caught a scent outside the Gate! Follow ${mName} and the golden arrow to find the shy stray.`
-        };
+      } else if (beat === 1 && strayManager && strayManager.activeStrays.length > 0) {
+        if (!state.day1SneakTaught) {
+          next = {
+            key: 'd1_b1',
+            portrait: 'golden_mentor',
+            text: `🐾 <strong>${mName}</strong> caught a scent outside the Gate! Follow ${mName} and the golden arrow to find the shy stray.`
+          };
+        } else {
+          next = {
+            key: 'd1_b1_sneak',
+            portrait: 'scruffy_terrier',
+            text: `🤫 <strong>Sneak is ON!</strong> Creep gently toward <strong>Biscuit</strong> & tap Rescue!`
+          };
+        }
       } else if (beat === 2) {
         const needsBath = pup && !pup.bathedSinceArrival;
         next = needsBath
@@ -267,7 +301,7 @@ export class HUD {
               portrait: pupPortrait,
               text: `❤️ <strong>${pupName}</strong> is clean! Cook a meal at the <strong>Kitchen Bench</strong> or play with them, then rest at your Cabin.`
             };
-      } else {
+      } else if (beat >= 3) {
         next = {
           key: 'd1_b3',
           portrait: pupPortrait,
@@ -277,11 +311,15 @@ export class HUD {
     } else if (state.day === 2) {
       const beat = Math.max(1, state.day2Beat || 1);
       const timber = state.inventory?.timber || 0;
-      if (beat === 1) {
+      const dcNote =
+        state.daycare?.active && !state.daycare.droppedOff
+          ? ` Barnaby is also at your Gate with <strong>${state.daycare.dog?.name || 'Pip'}</strong>!`
+          : '';
+      if (beat === 1 || (beat === 2 && !state.pendingBuildItem && timber < 4)) {
         next = {
-          key: `d2_b1_${timber}`,
+          key: 'd2_b1',
           portrait: 'golden_mentor',
-          text: `🪵 <strong>Day 2 Goal:</strong> Explore the valley & forage Fallen Timber (<strong>${timber}/4 🪵</strong>) to build an Agility Ramp!`
+          text: `🪵 <strong>Day 2 Goal:</strong> Explore the valley & forage Fallen Timber (<strong>${timber}/4 🪵</strong>) to build an Agility Ramp!${dcNote}`
         };
       } else if (beat === 2) {
         next = {
@@ -316,12 +354,21 @@ export class HUD {
               text: `🌟 <strong>${pupName}</strong> is trained & adoption-ready! Follow the arrow to your <strong>Cabin Porch</strong> for Adoption Day tomorrow.`
             };
       }
-    } else if (state.day === 3 && (state.day3Beat || 1) < 2) {
-      next = {
-        key: 'd3_b1',
-        portrait: pupPortrait,
-        text: `💌 <strong>Adoption Day!</strong> Follow the arrow to your <strong>Adoption Gate</strong> to match <strong>${pupName}</strong> with their new family!`
-      };
+    } else if (state.day === 3 && (state.day3Beat || 1) < 3) {
+      const d3 = state.day3Beat || 1;
+      if (d3 === 1 && state.sanctuaryDogs.length > 0) {
+        next = {
+          key: 'd3_b1_train',
+          portrait: pupPortrait,
+          text: `🔔 <strong>Day 3 Morning!</strong> Follow the arrow to the <strong>Training Lawn</strong> to practice one more skill with <strong>${pupName}</strong> before adopters visit!`
+        };
+      } else if (d3 === 2) {
+        next = {
+          key: 'd3_b2_adopt',
+          portrait: pupPortrait,
+          text: `💌 <strong>Adopter at the Gate!</strong> Follow the arrow to meet them and let <strong>${pupName}</strong> show off their tricks in an Adoption Showcase!`
+        };
+      }
     } else if (villagerManager.rescueDropoffVisitor) {
       next = {
         key: `dropoff_${state.day}`,
@@ -351,18 +398,27 @@ export class HUD {
     }
 
     if (!next) {
-      if (this._lastStepKey) {
+      if (this._lastStepKey && this._lastStepKey !== 'd3_finale') {
         this._lastStepKey = '';
         this.elNudge?.classList.add('hidden');
       }
       return;
     }
 
-    if (next.key !== this._lastStepKey) {
+    if (next.key !== this._lastStepKey || (returningFromOverlay && this._dismissedStepKey !== next.key)) {
       this._lastStepKey = next.key;
       if (this._dismissedStepKey !== next.key) {
         this.showNudge({ portrait: next.portrait, text: next.text, duration: 0, stepKey: next.key });
       }
+    } else if (
+      next.key === 'd2_b1' &&
+      this.elNudge &&
+      !this.elNudge.classList.contains('hidden') &&
+      this.elNudgeText &&
+      this.elNudgeText.innerHTML !== next.text
+    ) {
+      // Live-update timber counter (e.g., 2/4 -> 3/4) cleanly without re-opening if dismissed!
+      this.elNudgeText.innerHTML = next.text;
     }
   }
 }
