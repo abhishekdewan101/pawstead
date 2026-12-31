@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Pawstead" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#FAF6EC" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <title>Pawstead — Cozy 3D Dog Sanctuary</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.min.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="game-root">
+    <canvas id="game-canvas" aria-label="Pawstead 3D World"></canvas>
+
+    <!-- Portrait Orientation Helper (mobile only, non-blocking & dismissible) -->
+    <div id="rotate-banner" class="rotate-banner hidden" role="status">
+      <span>📱 Rotate your phone to <strong>Landscape</strong> for the best cozy view!</span>
+      <button id="dismiss-rotate" class="pill-btn small" type="button">OK</button>
+    </div>
+
+    <!-- Main HUD -->
+    <div id="hud" class="hud hidden">
+      <!-- Top Bar -->
+      <header class="hud-top">
+        <div class="hud-cluster hud-top-left">
+          <div class="parchment-pill stat-pill" id="hud-day-time" title="Day & Time">
+            <span class="pill-icon" id="hud-weather-icon">☀️</span>
+            <span id="hud-day-label">Day 1</span>
+            <span class="sep">·</span>
+            <span id="hud-clock-label">07:00</span>
+          </div>
+          <div class="parchment-pill stat-pill coins-pill" id="hud-coins-pill" title="Coins & Reputation">
+            <span class="pill-icon">🪙</span>
+            <span id="hud-coins">120</span>
+            <span class="sep">·</span>
+            <span class="pill-icon">⭐</span>
+            <span id="hud-rep">0</span>
+          </div>
+          <div class="parchment-pill region-pill" id="hud-region">Sanctuary Homestead</div>
+        </div>
+
+        <!-- Diegetic Compass Ribbon -->
+        <div class="hud-cluster hud-compass-wrap">
+          <div class="compass-ribbon" id="hud-compass" aria-label="Compass">
+            <div class="compass-track" id="compass-track"></div>
+            <div class="compass-center-notch"></div>
+          </div>
+        </div>
+
+        <!-- Top-Right Quick Controls -->
+        <div class="hud-cluster hud-top-right">
+          <button class="icon-btn" id="btn-dogs" type="button" title="Sanctuary Pack & Traits (P)" aria-label="Sanctuary Pack">
+            🐾 <span class="badge-count" id="hud-dog-count">0/2</span>
+          </button>
+          <button class="icon-btn" id="btn-map" type="button" title="World Map (Tab)" aria-label="World Map">🗺️</button>
+          <button class="icon-btn" id="btn-fullscreen" type="button" title="Toggle Fullscreen" aria-label="Toggle Fullscreen">⛶</button>
+          <button class="icon-btn" id="btn-mute" type="button" title="Toggle Sound (M)" aria-label="Toggle Sound">🔊</button>
+          <button class="icon-btn" id="btn-help" type="button" title="Controls & Guide (H)" aria-label="Help">?</button>
+        </div>
+      </header>
+
+      <!-- Subtle Guided Objective / Status Pill -->
+      <div id="hud-objective" class="objective-banner hidden"></div>
+
+      <!-- Toast Notifications Stack -->
+      <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
+
+      <!-- Contextual Interaction Prompt (Clickable / Tappable!) -->
+      <div id="interact-prompt-wrap" class="interact-prompt-wrap hidden">
+        <button id="interact-prompt" class="interact-prompt" type="button">
+          <span class="key-cap" id="interact-key">E</span>
+          <span id="interact-text">Pet Milo</span>
+        </button>
+      </div>
+
+      <!-- Sanctuary Build Mode Bar -->
+      <div id="build-bar" class="build-bar hidden">
+        <div class="build-bar-info" id="build-bar-info">Select an upgrade to place in your yard</div>
+        <div class="build-bar-actions">
+          <button class="action-btn primary" id="btn-build-confirm" type="button">✓ Place</button>
+          <button class="action-btn" id="btn-build-rotate" type="button">↻ Rotate</button>
+          <button class="action-btn danger" id="btn-build-cancel" type="button">✕ Exit</button>
+        </div>
+      </div>
+
+      <!-- Bottom Resource & Action Bar -->
+      <footer class="hud-bottom" id="hud-bottom">
+        <div class="inventory-strip" id="hud-inventory">
+          <div class="inv-chip" title="Wholesome Kibble">🥣 <span id="inv-kibble">6</span></div>
+          <div class="inv-chip" title="Rescue Jerky Treats">🦴 <span id="inv-treats">5</span></div>
+          <div class="inv-chip" title="Oat Shampoo / Wash">🫧 <span id="inv-shampoo">2</span></div>
+          <div class="inv-chip" title="Wild Berries (+Focus Topper)">🫐 <span id="inv-berries">0</span></div>
+          <div class="inv-chip" title="Soothing Herbs (Sensitive Belly)">🌿 <span id="inv-herbs">0</span></div>
+          <div class="inv-chip" title="Wild Chamomile (Calming Chews)">🌼 <span id="inv-chamomile">0</span></div>
+          <div class="inv-chip" title="Forest Pinecones (Carved Toys)">🍄 <span id="inv-pinecones">0</span></div>
+          <div class="inv-chip" title="Fallen Timber (Sanctuary Builds)">🪵 <span id="inv-timber">3</span></div>
+          <div class="inv-chip" title="Homemade Biscuits & Chews">🍪 <span id="inv-biscuits">0</span></div>
+        </div>
+        <div class="desktop-quick-actions" id="desktop-quick-actions">
+          <button class="pill-btn" id="btn-sneak-desktop" type="button" title="Sneak / Soft-Walk (Shift)">🤫 Sneak</button>
+          <button class="pill-btn" id="btn-fetch-desktop" type="button" title="Bank-Shot Fetch in Yard (F)">🎾 Fetch</button>
+          <button class="pill-btn" id="btn-build-desktop" type="button" title="Yard Build Mode (B)">🔨 Build</button>
+        </div>
+      </footer>
+
+      <!-- Touch Controls Layer (Responsive Mobile Landscape + Touch Devices) -->
+      <div id="touch-controls" class="touch-controls hidden">
+        <div class="joystick-zone" id="joystick-zone" aria-label="Movement Joystick">
+          <div class="joystick-base" id="joystick-base">
+            <div class="joystick-knob" id="joystick-knob"></div>
+          </div>
+        </div>
+
+        <div class="touch-actions">
+          <div class="touch-actions-row">
+            <button class="touch-btn secondary" id="touch-sneak" type="button">🤫<span>Sneak</span></button>
+            <button class="touch-btn secondary" id="touch-fetch" type="button">🎾<span>Fetch</span></button>
+            <button class="touch-btn secondary" id="touch-build" type="button">🔨<span>Build</span></button>
+          </div>
+          <button class="touch-btn primary" id="touch-interact" type="button">
+            <span class="touch-act-icon">🐾</span>
+            <span id="touch-interact-label">Pet</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mini-Game Interactive Overlay -->
+    <div id="minigame-overlay" class="minigame-overlay hidden"></div>
+
+    <!-- Modals (Shops, Crafting, Adoption, Roster, Daily Ledger, Map, Help) -->
+    <div id="modal-overlay" class="modal-overlay hidden">
+      <div class="modal-card" id="modal-card"></div>
+    </div>
+
+    <!-- Title / Onboarding Welcome Overlay -->
+    <div id="title-overlay" class="title-overlay">
+      <div class="title-card">
+        <div class="title-badge">🐾 Cozy 3D Dog Sanctuary</div>
+        <h1 class="title-logo">PAWSTEAD</h1>
+        <p class="title-subtitle">
+          Roam a sunlit countryside with your loyal <strong>Personal Mentor Dog</strong>, track hidden strays by ear and pawprint, rehabilitate them with tactile care, and match them with loving Willowbrook villagers.
+        </p>
+
+        <div class="mentor-name-row" id="new-game-setup">
+          <label for="mentor-name-input">Name your Personal Mentor Dog:</label>
+          <input id="mentor-name-input" type="text" value="Milo" maxlength="16" autocomplete="off" />
+        </div>
+
+        <div class="title-buttons">
+          <button id="btn-continue" class="action-btn primary large hidden" type="button">▶ Continue Sanctuary</button>
+          <button id="btn-start-new" class="action-btn primary large" type="button">🌿 Start Day 1</button>
+          <button id="btn-title-fullscreen" class="action-btn amber large" type="button">⛶ Fullscreen</button>
+        </div>
+
+        <div class="title-controls-hint">
+          <span><strong>Desktop:</strong> WASD/Arrows · Shift Sneak · E Interact · Mouse/Space</span>
+          <span><strong>Touch / Mobile:</strong> Landscape Joystick · Tap Buttons & Mini-Games</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

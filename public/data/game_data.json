@@ -1,0 +1,731 @@
+{
+  "meta": {
+    "title": "Pawstead",
+    "version": "3.0.0",
+    "worldSize": 180,
+    "dayLengthSeconds": 270,
+    "startHour": 7.0,
+    "endHour": 21.0
+  },
+  "startingState": {
+    "coins": 120,
+    "reputation": 0,
+    "startingKennelSlots": 2,
+    "maxKennelSlotsTier1": 6,
+    "maxKennelSlotsTier2": 10,
+    "inventory": {
+      "kibble": 6,
+      "jerkyTreats": 5,
+      "shampoo": 2,
+      "berries": 0,
+      "herbs": 0,
+      "chamomile": 0,
+      "pinecones": 0,
+      "timber": 3,
+      "homemadeBiscuits": 0,
+      "oatWash": 0,
+      "chamomileChews": 0,
+      "chewToys": 0
+    },
+    "mentorDog": {
+      "defaultName": "Milo",
+      "breedId": "golden_mentor",
+      "startingTraits": [
+        "calm_soul",
+        "gentle_play"
+      ],
+      "baseTrackingRadius": 32,
+      "bandanaTrackingRadius": 44
+    }
+  },
+  "dogBreeds": [
+    {
+      "id": "golden_mentor",
+      "name": "Golden Retriever",
+      "size": "large",
+      "targetMealGrams": 150,
+      "bodyScale": [
+        1.15,
+        0.72,
+        0.62
+      ],
+      "legLength": 0.56,
+      "earStyle": "floppy",
+      "tailStyle": "plume",
+      "pattern": "solid",
+      "primaryColor": "#E3AC4B",
+      "secondaryColor": "#F2CA74",
+      "accent": "red_bandana"
+    },
+    {
+      "id": "scruffy_terrier",
+      "name": "Scruffy Terrier",
+      "size": "small",
+      "targetMealGrams": 85,
+      "bodyScale": [
+        0.82,
+        0.54,
+        0.48
+      ],
+      "legLength": 0.42,
+      "earStyle": "button",
+      "tailStyle": "stub",
+      "pattern": "solid",
+      "primaryColor": "#8C5D3C",
+      "secondaryColor": "#B07D56",
+      "accent": null
+    },
+    {
+      "id": "corgi",
+      "name": "Village Corgi",
+      "size": "small",
+      "targetMealGrams": 95,
+      "bodyScale": [
+        1.05,
+        0.52,
+        0.55
+      ],
+      "legLength": 0.25,
+      "earStyle": "pointed",
+      "tailStyle": "stub",
+      "pattern": "tuxedo",
+      "primaryColor": "#D98845",
+      "secondaryColor": "#F7F3EA",
+      "accent": null
+    },
+    {
+      "id": "spotted_mutt",
+      "name": "Spotted Shepherd Mutt",
+      "size": "medium",
+      "targetMealGrams": 120,
+      "bodyScale": [
+        1.02,
+        0.64,
+        0.54
+      ],
+      "legLength": 0.54,
+      "earStyle": "floppy",
+      "tailStyle": "plume",
+      "pattern": "spotted",
+      "primaryColor": "#F0ECE3",
+      "secondaryColor": "#33302D",
+      "accent": null
+    },
+    {
+      "id": "arctic_husky",
+      "name": "Timber Husky",
+      "size": "large",
+      "targetMealGrams": 160,
+      "bodyScale": [
+        1.18,
+        0.74,
+        0.6
+      ],
+      "legLength": 0.64,
+      "earStyle": "pointed",
+      "tailStyle": "curled",
+      "pattern": "saddle",
+      "primaryColor": "#6E7780",
+      "secondaryColor": "#F2F4F7",
+      "accent": null
+    },
+    {
+      "id": "senior_pug",
+      "name": "Senior Pug",
+      "size": "small",
+      "targetMealGrams": 80,
+      "bodyScale": [
+        0.76,
+        0.56,
+        0.56
+      ],
+      "legLength": 0.3,
+      "earStyle": "button",
+      "tailStyle": "curled",
+      "pattern": "mask",
+      "primaryColor": "#DEC9A4",
+      "secondaryColor": "#3B312B",
+      "accent": null
+    }
+  ],
+  "personalities": [
+    {
+      "id": "goofball",
+      "label": "Goofball",
+      "startingTrust": 45,
+      "startleRate": 0.85,
+      "hungerDecayPerHour": 3.5,
+      "enrichmentDecayPerHour": 5.0,
+      "dietQuirk": "high_energy",
+      "preferredTopper": "berries",
+      "specialNote": "1.5x Enrichment from Bank-Shot Fetch; occasionally gets muddy"
+    },
+    {
+      "id": "shy_bean",
+      "label": "Shy Bean",
+      "startingTrust": 25,
+      "startleRate": 1.35,
+      "hungerDecayPerHour": 3.0,
+      "enrichmentDecayPerHour": 3.0,
+      "dietQuirk": "sensitive_belly",
+      "preferredTopper": "herbs",
+      "specialNote": "Needs calm approach; heals Trust 25% faster in Cozy/Deluxe Kennels"
+    },
+    {
+      "id": "foodie",
+      "label": "Foodie",
+      "startingTrust": 50,
+      "startleRate": 0.75,
+      "hungerDecayPerHour": 4.8,
+      "enrichmentDecayPerHour": 3.5,
+      "dietQuirk": "picky_eater",
+      "preferredTopper": "homemadeBiscuits",
+      "specialNote": "Double Calm gain from treats in Read & Toss; loves Bowl Balance toppers"
+    },
+    {
+      "id": "zoomie_gremlin",
+      "label": "Zoomie Gremlin",
+      "startingTrust": 40,
+      "startleRate": 1.0,
+      "hungerDecayPerHour": 4.2,
+      "enrichmentDecayPerHour": 5.5,
+      "dietQuirk": "high_energy",
+      "preferredTopper": "berries",
+      "specialNote": "Passively boosts nearby dogs' Enrichment; loves Agility Ramp"
+    },
+    {
+      "id": "senior_napper",
+      "label": "Senior Napper",
+      "startingTrust": 40,
+      "startleRate": 0.9,
+      "hungerDecayPerHour": 2.4,
+      "enrichmentDecayPerHour": 2.0,
+      "dietQuirk": "sensitive_belly",
+      "preferredTopper": "herbs",
+      "specialNote": "Low mess, high comfort; earns bonus match payout with calm villagers"
+    }
+  ],
+  "traits": {
+    "negativeHabits": [
+      {
+        "id": "skittish",
+        "label": "Skittish",
+        "curedBy": "calm_soul",
+        "adoptionPenalty": -0.25
+      },
+      {
+        "id": "leash_puller",
+        "label": "Leash-Puller",
+        "curedBy": "trail_buddy",
+        "adoptionPenalty": -0.2
+      },
+      {
+        "id": "barky",
+        "label": "Barky",
+        "curedBy": "gentle_play",
+        "adoptionPenalty": -0.15
+      },
+      {
+        "id": "food_guarding",
+        "label": "Food-Guarding",
+        "curedBy": "house_trained",
+        "adoptionPenalty": -0.2
+      }
+    ],
+    "mentorTraits": [
+      {
+        "id": "calm_soul",
+        "label": "Calm Soul",
+        "unlockRepLevel": 0,
+        "adoptionBonus": 0.45,
+        "demoTrick": "sit_stay"
+      },
+      {
+        "id": "gentle_play",
+        "label": "Gentle Play",
+        "unlockRepLevel": 0,
+        "adoptionBonus": 0.35,
+        "demoTrick": "play_bow"
+      },
+      {
+        "id": "house_trained",
+        "label": "House-Trained",
+        "unlockRepLevel": 1,
+        "adoptionBonus": 0.4,
+        "demoTrick": "wait_mat"
+      },
+      {
+        "id": "trail_buddy",
+        "label": "Trail Buddy",
+        "unlockRepLevel": 2,
+        "adoptionBonus": 0.4,
+        "demoTrick": "heel_walk"
+      },
+      {
+        "id": "trick_star",
+        "label": "Trick Star",
+        "unlockRepLevel": 3,
+        "adoptionBonus": 0.55,
+        "demoTrick": "spin_paw"
+      }
+    ]
+  },
+  "villagerAdopters": [
+    {
+      "id": "barnaby_baker",
+      "name": "Barnaby the Baker",
+      "role": "Daycare Client & Adopter",
+      "coatColor": "#D49A4A",
+      "collarColor": "#E6A83A",
+      "wantsTraits": [
+        "calm_soul",
+        "house_trained"
+      ],
+      "wantsPersonalities": [
+        "foodie",
+        "senior_napper"
+      ],
+      "daycareDog": {
+        "name": "Pip",
+        "breedId": "corgi",
+        "payout": 45
+      }
+    },
+    {
+      "id": "leo_ranger",
+      "name": "Leo the Trail Ranger",
+      "role": "Adopter",
+      "coatColor": "#4C7A46",
+      "collarColor": "#3E8E5A",
+      "wantsTraits": [
+        "trail_buddy",
+        "gentle_play"
+      ],
+      "wantsPersonalities": [
+        "zoomie_gremlin",
+        "goofball"
+      ]
+    },
+    {
+      "id": "maya_florist",
+      "name": "Maya the Florist",
+      "role": "Adopter",
+      "coatColor": "#C46B84",
+      "collarColor": "#D9668B",
+      "wantsTraits": [
+        "calm_soul",
+        "gentle_play"
+      ],
+      "wantsPersonalities": [
+        "shy_bean",
+        "senior_napper"
+      ]
+    },
+    {
+      "id": "hal_carpenter",
+      "name": "Hal the Carpenter",
+      "role": "Builder & Daycare Client",
+      "coatColor": "#8C5835",
+      "collarColor": "#5386A6",
+      "wantsTraits": [
+        "house_trained",
+        "trail_buddy"
+      ],
+      "wantsPersonalities": [
+        "goofball",
+        "foodie"
+      ],
+      "daycareDog": {
+        "name": "Bramble",
+        "breedId": "scruffy_terrier",
+        "payout": 55
+      }
+    },
+    {
+      "id": "grandma_mei",
+      "name": "Grandma Mei",
+      "role": "Adopter",
+      "coatColor": "#7B6B9E",
+      "collarColor": "#9C78C4",
+      "wantsTraits": [
+        "calm_soul",
+        "trick_star"
+      ],
+      "wantsPersonalities": [
+        "senior_napper",
+        "shy_bean"
+      ]
+    },
+    {
+      "id": "tessa_post",
+      "name": "Tessa the Mail Carrier",
+      "role": "Adopter",
+      "coatColor": "#4D7EA8",
+      "collarColor": "#E05A47",
+      "wantsTraits": [
+        "trail_buddy",
+        "trick_star"
+      ],
+      "wantsPersonalities": [
+        "zoomie_gremlin",
+        "goofball"
+      ]
+    }
+  ],
+  "economy": {
+    "adoptionBaseStipend": 70,
+    "perfectMatchMultiplier": 1.35,
+    "adoptionMinTrust": 70,
+    "adoptionMinHygiene": 70,
+    "adoptionMinHunger": 50,
+    "donationBoxBaseCoins": 5,
+    "donationBoxPerCharm": 3,
+    "softlockCoinThreshold": 10,
+    "softlockBakeryGift": {
+      "kibble": 4,
+      "jerkyTreats": 3
+    },
+    "mayorGrants": [
+      {
+        "totalAdoptions": 2,
+        "coins": 100,
+        "title": "First Friends Town Grant"
+      },
+      {
+        "totalAdoptions": 5,
+        "coins": 200,
+        "title": "Willowbrook Sanctuary Charter"
+      }
+    ],
+    "shopItems": [
+      {
+        "id": "kibble",
+        "name": "Wholesome Kibble Bag",
+        "costCoins": 8,
+        "shop": "paws_and_provisions"
+      },
+      {
+        "id": "jerkyTreats",
+        "name": "High-Value Jerky Treats (x3)",
+        "costCoins": 12,
+        "qty": 3,
+        "shop": "paws_and_provisions"
+      },
+      {
+        "id": "shampoo",
+        "name": "Soothing Oat Shampoo",
+        "costCoins": 15,
+        "shop": "paws_and_provisions"
+      },
+      {
+        "id": "scentBandana",
+        "name": "Scent-Tracker Bandana (Mentor)",
+        "costCoins": 95,
+        "oneTime": true,
+        "shop": "paws_and_provisions"
+      },
+      {
+        "id": "trainingWhistle",
+        "name": "Brass Training Whistle (Mentor)",
+        "costCoins": 110,
+        "oneTime": true,
+        "shop": "paws_and_provisions"
+      }
+    ],
+    "sanctuaryUpgrades": [
+      {
+        "id": "wooden_kennel",
+        "name": "Extra Wooden Kennel",
+        "costCoins": 85,
+        "costTimber": 6,
+        "capacityAdd": 1,
+        "charmAdd": 1,
+        "maxCount": 4
+      },
+      {
+        "id": "deluxe_kennel",
+        "name": "Deluxe Cozy Cabin Kennel",
+        "costCoins": 145,
+        "costTimber": 8,
+        "capacityAdd": 1,
+        "charmAdd": 3,
+        "trustBonus": 0.25,
+        "maxCount": 4
+      },
+      {
+        "id": "agility_ramp",
+        "name": "Wooden Agility Ramp",
+        "costCoins": 60,
+        "costTimber": 4,
+        "charmAdd": 2,
+        "maxCount": 1
+      },
+      {
+        "id": "deluxe_wash_tub",
+        "name": "Warm-Water Wash Tub",
+        "costCoins": 120,
+        "costTimber": 5,
+        "charmAdd": 2,
+        "scrubSpeedMult": 1.4,
+        "maxCount": 1
+      },
+      {
+        "id": "rainwater_fountain",
+        "name": "Stone Rainwater Fountain",
+        "costCoins": 140,
+        "costTimber": 8,
+        "charmAdd": 4,
+        "autoHydrate": true,
+        "maxCount": 1
+      },
+      {
+        "id": "gravity_feeder",
+        "name": "Gravity Kibble Feeder",
+        "costCoins": 160,
+        "costTimber": 6,
+        "charmAdd": 2,
+        "autoFeedBaseline": true,
+        "maxCount": 1
+      },
+      {
+        "id": "string_lights",
+        "name": "Warm Yard String Lights",
+        "costCoins": 70,
+        "costTimber": 3,
+        "charmAdd": 5,
+        "maxCount": 2
+      },
+      {
+        "id": "yard_expansion",
+        "name": "East Courtyard Expansion",
+        "costCoins": 280,
+        "costTimber": 14,
+        "charmAdd": 6,
+        "unlocksEastWing": true,
+        "maxCount": 1
+      }
+    ],
+    "craftingRecipes": [
+      {
+        "id": "craft_biscuits",
+        "output": "homemadeBiscuits",
+        "qty": 3,
+        "ingredients": {
+          "berries": 2,
+          "herbs": 1
+        },
+        "stallSellPrice": 18
+      },
+      {
+        "id": "craft_oat_wash",
+        "output": "oatWash",
+        "qty": 1,
+        "ingredients": {
+          "herbs": 3
+        },
+        "stallSellPrice": 24
+      },
+      {
+        "id": "craft_chamomile_chews",
+        "output": "chamomileChews",
+        "qty": 2,
+        "ingredients": {
+          "chamomile": 2,
+          "berries": 1
+        },
+        "stallSellPrice": 26
+      },
+      {
+        "id": "craft_chew_toy",
+        "output": "chewToys",
+        "qty": 1,
+        "ingredients": {
+          "timber": 2,
+          "pinecones": 1
+        },
+        "stallSellPrice": 32
+      }
+    ]
+  },
+  "worldNodes": {
+    "sanctuaryBounds": {
+      "minX": -25,
+      "maxX": 21,
+      "minZ": -71,
+      "maxZ": -19
+    },
+    "eastExpansionBounds": {
+      "minX": 22,
+      "maxX": 39,
+      "minZ": -71,
+      "maxZ": -38
+    },
+    "straySpawnNodes": [
+      {
+        "id": "S1",
+        "region": "whispering_woods",
+        "x": -4,
+        "z": 21,
+        "coverType": "hollow_log",
+        "day1Guaranteed": true
+      },
+      {
+        "id": "S2",
+        "region": "whispering_woods",
+        "x": -33,
+        "z": 52,
+        "coverType": "hollow_log"
+      },
+      {
+        "id": "S3",
+        "region": "whispering_woods",
+        "x": 33,
+        "z": 68,
+        "coverType": "pine_thicket"
+      },
+      {
+        "id": "S4",
+        "region": "whispering_woods",
+        "x": 45,
+        "z": 45,
+        "coverType": "berry_bush"
+      },
+      {
+        "id": "S5",
+        "region": "creekside_mill",
+        "x": -72,
+        "z": 32,
+        "coverType": "mill_crates"
+      },
+      {
+        "id": "S6",
+        "region": "creekside_mill",
+        "x": -70,
+        "z": -17,
+        "coverType": "hay_bales"
+      },
+      {
+        "id": "S7",
+        "region": "creekside_mill",
+        "x": -40,
+        "z": -56,
+        "coverType": "creek_willow"
+      },
+      {
+        "id": "S8",
+        "region": "meadow_border",
+        "x": 36,
+        "z": -34,
+        "coverType": "berry_bush"
+      },
+      {
+        "id": "S9",
+        "region": "willowbrook_village",
+        "x": 78,
+        "z": -5,
+        "coverType": "village_porch"
+      },
+      {
+        "id": "S10",
+        "region": "creekside_mill",
+        "x": -32,
+        "z": 18,
+        "coverType": "boulder_alcove"
+      },
+      {
+        "id": "S11",
+        "region": "whispering_woods",
+        "x": 7,
+        "z": 44,
+        "coverType": "pine_thicket"
+      },
+      {
+        "id": "S12",
+        "region": "creekside_mill",
+        "x": -62,
+        "z": 56,
+        "coverType": "fallen_timber"
+      }
+    ],
+    "forageClusters": [
+      {
+        "type": "berries",
+        "x": -16,
+        "z": 38,
+        "count": 3
+      },
+      {
+        "type": "berries",
+        "x": 24,
+        "z": 38,
+        "count": 3
+      },
+      {
+        "type": "berries",
+        "x": 64,
+        "z": 42,
+        "count": 3
+      },
+      {
+        "type": "herbs",
+        "x": -64,
+        "z": -4,
+        "count": 3
+      },
+      {
+        "type": "herbs",
+        "x": -32,
+        "z": -38,
+        "count": 3
+      },
+      {
+        "type": "timber",
+        "x": -12,
+        "z": 69,
+        "count": 3
+      },
+      {
+        "type": "timber",
+        "x": 42,
+        "z": 60,
+        "count": 3
+      },
+      {
+        "type": "timber",
+        "x": -75,
+        "z": 46,
+        "count": 3
+      },
+      {
+        "type": "chamomile",
+        "x": 14,
+        "z": 6,
+        "count": 3
+      },
+      {
+        "type": "chamomile",
+        "x": -22,
+        "z": 24,
+        "count": 3
+      },
+      {
+        "type": "chamomile",
+        "x": 30,
+        "z": -10,
+        "count": 2
+      },
+      {
+        "type": "pinecones",
+        "x": -6,
+        "z": 54,
+        "count": 3
+      },
+      {
+        "type": "pinecones",
+        "x": 36,
+        "z": 56,
+        "count": 3
+      }
+    ]
+  }
+}

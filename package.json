@@ -1,0 +1,17 @@
+{
+  "name": "pawstead",
+  "version": "1.0.0",
+  "description": "Pawstead — Cozy 3D Dog Sanctuary Sim & Exploration Game Prototype",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host --port 5173",
+    "build": "vite build",
+    "preview": "vite preview --host --port 4173"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "vite": "^7.0.0"
+  }
+}

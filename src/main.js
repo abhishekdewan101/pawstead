@@ -1,0 +1,1494 @@
+import * as THREE from 'three';
+import { GameRenderer } from './engine/Renderer.js';
+import { CameraRig } from './engine/CameraRig.js';
+import { CollisionGrid } from './engine/CollisionGrid.js';
+import { InputManager } from './engine/InputManager.js';
+import { SpatialAudio } from './engine/SpatialAudio.js';
+import { FeedbackFX } from './engine/FeedbackFX.js';
+
+import { LANDMARKS, dist2D, getTerrainHeight, mapToWorld } from './world/WorldCoords.js';
+import { DayNightCycle } from './world/DayNightCycle.js';
+import { WorldBuilder } from './world/WorldBuilder.js';
+import { FoliageInstancer } from './world/FoliageInstancer.js';
+import { BuildingFactory } from './world/BuildingFactory.js';
+import { ForageSystem } from './world/ForageSystem.js';
+
+import { PlayerController } from './entities/PlayerController.js';
+import { DogAIManager } from './entities/DogAI.js';
+import { StrayManager } from './entities/StrayManager.js';
+import { VillagerManager } from './entities/VillagerManager.js';
+
+import { MiniGameHost } from './minigames/MiniGameHost.js';
+import { ReadAndTossMiniGame } from './minigames/ReadAndToss.js';
+import { ScrubPluckDodgeMiniGame } from './minigames/ScrubPluckDodge.js';
+import { BowlBalanceMiniGame } from './minigames/BowlBalance.js';
+import { LeadAndMirrorMiniGame } from './minigames/LeadAndMirror.js';
+import { BankShotFetch } from './minigames/BankShotFetch.js';
+import { BrushAndSnuggleMiniGame } from './minigames/BrushAndSnuggle.js';
+import { SnuffleMatMiniGame } from './minigames/SnuffleMat.js';
+
+import {
+  createInitialGameState,
+  getKennelCapacity,
+  hasUpgrade,
+  unlockMentorTraitsForReputation
+} from './systems/GameState.js';
+import { SaveSystem } from './systems/SaveSystem.js';
+import { EconomySystem } from './systems/EconomySystem.js';
+import { SanctuaryBuilder } from './systems/SanctuaryBuilder.js';
+
+import { HUD } from './ui/HUD.js';
+import { ShopModal } from './ui/ShopModal.js';
+import { showDailyLedger } from './ui/DailyLedger.js';
+
+class PawsteadGame {
+  constructor() {
+    this.canvas = document.getElementById('game-canvas');
+    this.gameData = null;
+    this.state = null;
+    this.started = false;
+    this.currentPrompt = null;
+    this._curfewTriggered = false;
+  }
+
+  async init() {
+    const res = await fetch('./data/game_data.json');
+    this.gameData = await res.json();
+
+    // Engine Layer
+    this.gameRenderer = new GameRenderer(this.canvas);
+    this.scene = this.gameRenderer.scene;
+    this.cameraRig = new CameraRig(window.innerWidth / Math.max(1, window.innerHeight));
+    this.collisionGrid = new CollisionGrid(4);
+    this.input = new InputManager(this.canvas);
+    this.spatialAudio = new SpatialAudio();
+    this.dayNight = new DayNightCycle(this.gameRenderer, this.gameData.meta);
+
+    // World Layer
+    this.worldBuilder = new WorldBuilder(this.scene, this.collisionGrid);
+    this.worldBuilder.build();
+
+    this.foliage = new FoliageInstancer(this.scene, this.collisionGrid, this.gameData);
+    this.foliage.build();
+
+    this.buildingFactory = new BuildingFactory(
+      this.scene,
+      this.collisionGrid,
+      this.dayNight,
+      this.gameData
+    );
+    this.buildingFactory.buildAll();
+
+    this.forageSystem = new ForageSystem(this.scene, this.gameData);
+
+    // Entity Layer
+    this.player = new PlayerController(this.scene, this.collisionGrid);
+    this.dogAI = new DogAIManager(
+      this.scene,
+      this.collisionGrid,
+      this.gameData,
+      this.spatialAudio
+    );
+    this.strayManager = new StrayManager(this.scene, this.gameData, this.spatialAudio);
+    this.villagerManager = new VillagerManager(this.scene, this.gameData, this.spatialAudio);
+
+    // Gameplay Systems
+    this.feedbackFX = new FeedbackFX(this.scene);
+    this.economy = new EconomySystem(this.gameData);
+    this.builder = new SanctuaryBuilder(this.scene, this.buildingFactory, this.spatialAudio);
+    this.fetchBall = new BankShotFetch(this.scene, this.spatialAudio, this.buildingFactory, this.feedbackFX);
+
+    // UI & Mini-Games
+    this.hud = new HUD();
+    this.shopModal = new ShopModal(
+      document.getElementById('modal-overlay'),
+      document.getElementById('modal-card'),
+      this.spatialAudio
+    );
+    this.miniGameHost = new MiniGameHost(
+      document.getElementById('minigame-overlay'),
+      this.cameraRig,
+      this.spatialAudio
+    );
+
+    // Snap initial title diorama camera over Sanctuary Homestead!
+    const home = LANDMARKS.sanctuaryCenter;
+    this.cameraRig.snapToTarget(
+      new THREE.Vector3(home.x + 14, 21, home.z + 24),
+      new THREE.Vector3(home.x - 1, 1.0, home.z)
+    );
+
+    this._bindGlobalUI();
+    this._setupTitleScreen();
+
+    // Resize listener
+    window.addEventListener('resize', () => {
+      this.gameRenderer.resize(window.innerWidth, window.innerHeight, this.cameraRig.camera);
+      this.cameraRig.updateAspect(window.innerWidth / Math.max(1, window.innerHeight));
+    });
+
+    // Expose debug handle for playtesting & diagnostics
+    window.__PAWSTEAD__ = this;
+
+    // Register PWA Service Worker for full-screen mobile installability
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+
+    // Start fixed-timestep loop
+    this._lastTime = performance.now();
+    this._accum = 0;
+    requestAnimationFrame((t) => this._loop(t));
+  }
+
+  _setupTitleScreen() {
+    const btnContinue = document.getElementById('btn-continue');
+    const btnNew = document.getElementById('btn-start-new');
+    const btnTitleFS = document.getElementById('btn-title-fullscreen');
+    const nameInput = document.getElementById('mentor-name-input');
+
+    if (SaveSystem.hasSave()) {
+      btnContinue.classList.remove('hidden');
+      btnNew.classList.remove('primary');
+      btnNew.textContent = '🌱 New Sanctuary';
+    }
+
+    btnTitleFS?.addEventListener('click', () => {
+      this._toggleFullscreen();
+    });
+
+    btnContinue.addEventListener('click', () => {
+      this.spatialAudio.unlock();
+      if (this.input.touchMode) this._enterFullscreenSilent();
+      const loaded = SaveSystem.load();
+      if (loaded) {
+        this._startGame(loaded, true);
+      }
+    });
+
+    btnNew.addEventListener('click', () => {
+      this.spatialAudio.unlock();
+      if (this.input.touchMode) this._enterFullscreenSilent();
+      const mentorName = nameInput.value.trim() || 'Milo';
+      const fresh = createInitialGameState(this.gameData, mentorName);
+      this._startGame(fresh, false);
+    });
+  }
+
+  _startGame(stateObj, fromSave) {
+    this.state = stateObj;
+    // Safely hydrate newly added inventory/pacing fields for older saves
+    this.state.inventory.chamomile = this.state.inventory.chamomile || 0;
+    this.state.inventory.pinecones = this.state.inventory.pinecones || 0;
+    this.state.inventory.chamomileChews = this.state.inventory.chamomileChews || 0;
+    this.state.inventory.chewToys = this.state.inventory.chewToys || 0;
+    this.started = true;
+    document.getElementById('title-overlay').classList.add('hidden');
+    document.getElementById('hud').classList.remove('hidden');
+
+    // Hydrate placed upgrades & East Expansion
+    for (const up of this.state.placedUpgrades) {
+      this.buildingFactory.spawnPlacedUpgrade(up);
+    }
+    if (this.state.yardExpanded) {
+      this.foliage.unlockEastExpansion();
+    }
+
+    // Spawn player & Personal Mentor Dog in Sanctuary Yard
+    const startPos = mapToWorld(0, -34);
+    this.player.setPosition(startPos.x, startPos.z);
+    this.dogAI.spawnMentor(this.state.mentorDog, this.player.position);
+
+    if (!fromSave) {
+      const events = this.economy.prepareNewDay(this.state);
+      events.forEach((e) => this.hud.toast(e));
+    }
+
+    this._populateWorldForDay();
+    this.dogAI.gatherSanctuaryDogsForMorning(this.state.yardExpanded);
+    this.spatialAudio.playChime([523.25, 659.25, 783.99], 0.07);
+    SaveSystem.save(this.state);
+  }
+
+  _populateWorldForDay() {
+    this._curfewTriggered = false;
+    this.dayNight.setWeather(this.state.weather, this.scene);
+    this.forageSystem.respawnDaily(this.state.weather === 'sunshower');
+    this.strayManager.populateForDay(this.state.day, this.state.markedDens);
+    this.villagerManager.setupDay(this.state);
+    this._syncSanctuaryEntities();
+  }
+
+  _syncSanctuaryEntities() {
+    const activeDaycareDog =
+      this.state.daycare?.droppedOff && !this.state.daycare.pickedUp
+        ? this.state.daycare.dog
+        : null;
+    this.dogAI.syncSanctuaryDogs(
+      this.state.sanctuaryDogs,
+      activeDaycareDog,
+      this.state.yardExpanded
+    );
+  }
+
+  _bindGlobalUI() {
+    // Top-right HUD icons
+    document.getElementById('btn-dogs')?.addEventListener('click', () => {
+      if (this.started && !this.miniGameHost.isActive) {
+        this.shopModal.openRoster(this.state, this.gameData);
+      }
+    });
+    document.getElementById('btn-map')?.addEventListener('click', () => {
+      if (this.started && !this.miniGameHost.isActive) {
+        this.shopModal.openMiniMap(
+          this.state,
+          this.player.position,
+          this.strayManager,
+          this.villagerManager
+        );
+      }
+    });
+    document.getElementById('btn-mute')?.addEventListener('click', () => this._toggleMute());
+    document.getElementById('btn-fullscreen')?.addEventListener('click', () => this._toggleFullscreen());
+    document.getElementById('btn-help')?.addEventListener('click', () => {
+      if (this.started && !this.miniGameHost.isActive) {
+        this.shopModal.openHelp(this.input, () => {
+          SaveSystem.clear();
+          window.location.reload();
+        });
+      }
+    });
+
+    // Build mode bar buttons
+    document.getElementById('btn-build-confirm')?.addEventListener('click', () => {
+      this._confirmBuild();
+    });
+    document.getElementById('btn-build-rotate')?.addEventListener('click', () => {
+      this.builder.rotate();
+    });
+    document.getElementById('btn-build-cancel')?.addEventListener('click', () => {
+      this.builder.exit();
+    });
+
+    // Unified Input Actions
+    this.input.onAction('interact', () => this._handleInteract());
+    this.input.onAction('mentorCue', () => {
+      if (this.miniGameHost.handleAction('mentorCue')) return;
+      if (this.started && !this.shopModal.isOpen) {
+        this.dogAI.petMentor(this.state.mentorDog.name);
+        this.feedbackFX.spawnBurst(this.dogAI.mentorPos, 0xFF8B8B, 6, 1.4);
+        this.spatialAudio.playBark(true);
+        if (this.state.day === 1 && this.state.day1Beat === 0) {
+          this.state.day1Beat = 1;
+        }
+      }
+    });
+    this.input.onAction('space', () => {
+      if (this.miniGameHost.handleAction('space')) return;
+      if (this.builder.active) this._confirmBuild();
+    });
+    this.input.onAction('digit', (n) => {
+      this.miniGameHost.handleAction('digit', n);
+    });
+    this.input.onAction('fetchStart', () => this._handleFetchStart());
+    this.input.onAction('fetchRelease', () => this._handleFetchRelease());
+    this.input.onAction('build', () => this._handleBuildToggle());
+    this.input.onAction('mute', () => this._toggleMute());
+    this.input.onAction('roster', () => {
+      if (this.started && !this.miniGameHost.isActive) {
+        if (this.shopModal.isOpen) this.shopModal.close();
+        else this.shopModal.openRoster(this.state, this.gameData);
+      }
+    });
+    this.input.onAction('map', () => {
+      if (this.started && !this.miniGameHost.isActive) {
+        if (this.shopModal.isOpen) this.shopModal.close();
+        else
+          this.shopModal.openMiniMap(
+            this.state,
+            this.player.position,
+            this.strayManager,
+            this.villagerManager
+          );
+      }
+    });
+    this.input.onAction('help', () => {
+      if (this.started && !this.miniGameHost.isActive) {
+        if (this.shopModal.isOpen) this.shopModal.close();
+        else
+          this.shopModal.openHelp(this.input, () => {
+            SaveSystem.clear();
+            window.location.reload();
+          });
+      }
+    });
+    this.input.onAction('escape', () => {
+      if (this.miniGameHost.handleAction('escape')) return;
+      if (this.shopModal.isOpen) this.shopModal.close();
+      else if (this.builder.active) this.builder.exit();
+    });
+    this.input.onAction('canvasPointerDown', (e) => {
+      this.spatialAudio.unlock();
+      if (this.miniGameHost.handleAction('canvasPointerDown', e)) return;
+      if (this.builder.active) {
+        const hit = this.input.raycastPlaneY(this.cameraRig.camera, 0);
+        if (hit) this.builder.moveToWorldPoint(hit, this.state);
+      }
+    });
+    this.input.onAction('canvasPointerMove', (e) => {
+      this.miniGameHost.handleAction('canvasPointerMove', e);
+    });
+    this.input.onAction('canvasPointerUp', (e) => {
+      this.miniGameHost.handleAction('canvasPointerUp', e);
+    });
+  }
+
+  _enterFullscreenSilent() {
+    const docEl = document.documentElement;
+    if (document.fullscreenElement || document.webkitFullscreenElement) return;
+    const req = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+    if (req) {
+      Promise.resolve(req.call(docEl))
+        .then(() => screen.orientation?.lock?.('landscape')?.catch?.(() => {}))
+        .catch(() => {});
+    }
+  }
+
+  _toggleFullscreen() {
+    const docEl = document.documentElement;
+    const isFS = document.fullscreenElement || document.webkitFullscreenElement;
+    if (isFS) {
+      (document.exitFullscreen || document.webkitExitFullscreen)?.call(document)?.catch?.(() => {});
+      return;
+    }
+    const req = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+    if (req) {
+      Promise.resolve(req.call(docEl))
+        .then(() => {
+          screen.orientation?.lock?.('landscape')?.catch?.(() => {});
+          this.hud.toast('⛶ Fullscreen Landscape Mode! Enjoy the extra room!');
+        })
+        .catch(() => {
+          this.hud.toast('📱 Tip: On iPhone Safari, tap Share → Add to Home Screen for true Fullscreen PWA mode!', 'info');
+        });
+    } else {
+      this.hud.toast('📱 On iPhone Safari, tap Share → Add to Home Screen to launch Pawstead in Fullscreen PWA mode!', 'info');
+    }
+  }
+
+  _toggleMute() {
+    this.spatialAudio.unlock();
+    const muted = this.spatialAudio.toggleMute();
+    const btn = document.getElementById('btn-mute');
+    if (btn) btn.textContent = muted ? '🔇' : '🔊';
+    this.hud.toast(muted ? '🔇 Audio Muted (Visual Ripples Active!)' : '🔊 Spatial Audio On');
+  }
+
+  _handleBuildToggle() {
+    if (!this.started || this.miniGameHost.isActive || this.shopModal.isOpen) return;
+    if (this.builder.active) {
+      this.builder.exit();
+      return;
+    }
+    if (!this.state.pendingBuildItem) {
+      this.hud.toast('Visit Oak & Hammer in Willowbrook Village (East) to buy yard upgrades!', 'warn');
+      return;
+    }
+    if (!this.fetchBall.isInsideSanctuary(this.player.position, this.state.yardExpanded)) {
+      this.hud.toast('Head back inside your Sanctuary Yard to place your upgrade!', 'warn');
+      return;
+    }
+    this.builder.enter(this.state.pendingBuildItem, this.player.position, this.state, (rec) => {
+      this.state.pendingBuildItem = null;
+      this.hud.toast(`🔨 Placed ${rec.type.replace(/_/g, ' ')} in your Sanctuary!`);
+      SaveSystem.save(this.state);
+    });
+  }
+
+  _confirmBuild() {
+    if (!this.builder.confirm(this.state)) {
+      this.hud.toast('Pick an open spot on the grass clear of buildings & kennels!', 'warn');
+    }
+  }
+
+  _handleFetchStart() {
+    if (!this.started || this.miniGameHost.isActive || this.shopModal.isOpen || this.builder.active) {
+      return;
+    }
+    if (!this.fetchBall.isInsideSanctuary(this.player.position, this.state.yardExpanded)) {
+      this.hud.toast('Step inside your fenced Sanctuary Yard to play Bank-Shot Fetch!', 'warn');
+      return;
+    }
+    if (this.fetchBall.active) return;
+    this.fetchBall.startAim(this.state.yardExpanded);
+  }
+
+  _handleFetchRelease() {
+    if (!this.fetchBall.aiming) return;
+    this.fetchBall.releaseThrow(this.player.position, this.player.yaw, this.state.yardExpanded);
+  }
+
+  /**
+   * Computes the single highest-priority contextual interaction near the player.
+   */
+  _findContextualInteraction() {
+    const p = this.player.position;
+
+    // 1. Active Lost Bark Board Item Pickup
+    const qt = this.villagerManager.getActiveQuestTarget(this.state);
+    if (qt && dist2D(p.x, p.z, qt.x, qt.z) < 3.4) {
+      return {
+        label: `Pick Up Lost Item (${qt.job.title})`,
+        shortLabel: 'Pick Up',
+        action: () => {
+          const job = this.villagerManager.collectQuestItem(this.state);
+          if (job) {
+            this.spatialAudio.playChime([523.25, 783.99, 1046.5], 0.06);
+            this.feedbackFX.spawnBurst(this.player.position, 0xFFCF70, 10, 2.0);
+            this.hud.toast(`🔎 Found it! Return to the Bark Board in Willowbrook Village for +${job.reward}c!`);
+            SaveSystem.save(this.state);
+          }
+        }
+      };
+    }
+
+    // 2. Revealed Wild Stray -> Read & Toss (or Befriend & Mark Den!)
+    const nearStray = this.strayManager.getNearestStray(p);
+    if (nearStray && nearStray.dist < 9.2 && nearStray.stray.revealed && !this.dogAI.leashedRescue) {
+      const cap = getKennelCapacity(this.state);
+      const isFull = this.state.sanctuaryDogs.length >= cap;
+      return {
+        label: isFull
+          ? `Befriend & Mark Den (${nearStray.stray.dogData.name})`
+          : `Coax Stray — Read & Toss (${nearStray.stray.dogData.name})`,
+        shortLabel: isFull ? 'Mark Den' : 'Rescue',
+        action: () => this._launchReadAndToss(nearStray.stray, isFull)
+      };
+    }
+
+    // 3. Daycare Visitor at Adoption Gate
+    if (
+      this.villagerManager.daycareVisitor &&
+      dist2D(p.x, p.z, this.villagerManager.daycareVisitor.pos.x, this.villagerManager.daycareVisitor.pos.z) < 4.4
+    ) {
+      const dc = this.state.daycare;
+      if (!dc.droppedOff) {
+        return {
+          label: `Welcome ${dc.villagerName} & Daycare Dog ${dc.dog.name}`,
+          shortLabel: 'Daycare',
+          action: () => {
+            dc.droppedOff = true;
+            this.villagerManager.dismissDaycareVisitor();
+            this._syncSanctuaryEntities();
+            this.spatialAudio.playChime([523.25, 659.25, 783.99], 0.06);
+            this.hud.toast(
+              `🥐 ${dc.dog.name} joined the yard for Daycare! Prep a meal at the Meal Bench (pickup at 16:30 for +${dc.payout}c).`
+            );
+            if (this.state.day === 1 && this.state.day1Beat < 1) this.state.day1Beat = 1;
+            SaveSystem.save(this.state);
+          }
+        };
+      } else if (!dc.pickedUp) {
+        return {
+          label: `Hand Over ${dc.dog.name} to ${dc.villagerName} (+${dc.payout}c)`,
+          shortLabel: 'Collect',
+          action: () => {
+            dc.pickedUp = true;
+            const bonus = dc.dog.hunger >= 75 ? 10 : 0;
+            const total = dc.payout + bonus;
+            this.state.coins += total;
+            this.state.todayLedger.daycareCoins += total;
+            this.villagerManager.dismissDaycareVisitor();
+            this._syncSanctuaryEntities();
+            this.spatialAudio.playChime([523.25, 659.25, 783.99, 1046.5], 0.065);
+            this.hud.toast(
+              `🪙 ${dc.villagerName} picked up ${dc.dog.name}! Earned +${total} Coins${bonus ? ' (includes +10c well-fed tip!)' : ''}.`
+            );
+            SaveSystem.save(this.state);
+          }
+        };
+      }
+    }
+
+    // 3b. Friendly Villager bringing a Found / Lost Stray Dog to your Gate!
+    if (
+      this.villagerManager.rescueDropoffVisitor &&
+      dist2D(
+        p.x,
+        p.z,
+        this.villagerManager.rescueDropoffVisitor.pos.x,
+        this.villagerManager.rescueDropoffVisitor.pos.z
+      ) < 4.5
+    ) {
+      const rv = this.villagerManager.rescueDropoffVisitor;
+      const cap = getKennelCapacity(this.state);
+      const hasRoom = this.state.sanctuaryDogs.length < cap;
+      return {
+        label: hasRoom
+          ? `Accept Found Stray ${rv.dogData.name} from ${rv.villager.name.split(' ')[0]}`
+          : `Kennels Full — Settle ${rv.dogData.name} in Safe Den`,
+        shortLabel: 'Welcome',
+        action: () => {
+          this.state.villagerDropoffHandledDay = this.state.day;
+          if (hasRoom) {
+            this.state.sanctuaryDogs.push(rv.dogData);
+            this.state.todayLedger.dogsRescued += 1;
+            this.villagerManager.dismissRescueDropoff();
+            this._syncSanctuaryEntities();
+            this.dogAI.gatherSanctuaryDogsForMorning(this.state.yardExpanded);
+            this.spatialAudio.playChime([523.25, 659.25, 783.99, 1046.5], 0.065);
+            this.feedbackFX.spawnBurst(p, 0xFFCF70, 12, 2.2);
+            this.hud.toast(
+              `🏡 ${rv.villager.name} thanked you! ${rv.dogData.name} joined your Sanctuary yard.`
+            );
+          } else {
+            const usedIds = new Set([
+              ...this.state.markedDens.map((d) => d.nodeId),
+              ...this.strayManager.activeStrays.map((s) => s.nodeId)
+            ]);
+            const safeNode =
+              this.gameData.worldNodes.straySpawnNodes.find((n) => !usedIds.has(n.id)) ||
+              this.gameData.worldNodes.straySpawnNodes[0];
+            this.state.markedDens.push({
+              nodeId: safeNode.id,
+              dogData: rv.dogData,
+              preTrust: 60
+            });
+            this.villagerManager.dismissRescueDropoff();
+            this.strayManager.populateForDay(this.state.day, this.state.markedDens);
+            this.hud.toast(
+              `🐾 Kennels full — ${rv.villager.name.split(' ')[0]} tucked ${rv.dogData.name} into a cozy Marked Den nearby (60% Pre-Trust)!`
+            );
+          }
+          SaveSystem.save(this.state);
+        }
+      };
+    }
+
+    // 4. Adoption Visitor at Adoption Gate
+    for (const av of this.villagerManager.adoptionVisitors) {
+      if (dist2D(p.x, p.z, av.pos.x, av.pos.z) < 4.2) {
+        return {
+          label: `Meet Adopter: ${av.villager.name}`,
+          shortLabel: 'Adopt',
+          action: () => {
+            this.shopModal.openAdoptionMatch(
+              this.state,
+              this.gameData,
+              this.economy,
+              av.villager,
+              (dog, villager, offer) => this._completeAdoption(dog, villager, offer)
+            );
+          }
+        };
+      }
+    }
+
+    // 5. Sanctuary Stations: Wash Tub, Meal Prep Bench, Training Lawn, Craft Bench, Cabin Porch
+    if (dist2D(p.x, p.z, LANDMARKS.washTub.x, LANDMARKS.washTub.z) < 4.2) {
+      return {
+        label: 'Wash Tub — Scrub, Pluck & Dodge',
+        shortLabel: 'Bath',
+        action: () => this._startWashTubFlow()
+      };
+    }
+    if (dist2D(p.x, p.z, LANDMARKS.mealBench.x, LANDMARKS.mealBench.z) < 4.2) {
+      return {
+        label: 'Meal Prep Bench — Bowl Balance',
+        shortLabel: 'Meal',
+        action: () => this._startBowlBalanceFlow()
+      };
+    }
+    if (dist2D(p.x, p.z, LANDMARKS.trainingLawn.x, LANDMARKS.trainingLawn.z) < 4.2) {
+      return {
+        label: `Training Lawn — Lead & Mirror with ${this.state.mentorDog.name}`,
+        shortLabel: 'Train',
+        action: () => this._startLeadAndMirrorFlow()
+      };
+    }
+    if (dist2D(p.x, p.z, LANDMARKS.craftBench.x, LANDMARKS.craftBench.z) < 3.6) {
+      return {
+        label: 'Cabin Craft Bench (Biscuits / Oat Wash)',
+        shortLabel: 'Craft',
+        action: () => {
+          this.shopModal.openCraftBench(
+            this.state,
+            this.gameData,
+            (r) => {
+              const names = {
+                homemadeBiscuits: 'Homemade Biscuits',
+                oatWash: 'Soothing Oat Wash',
+                chamomileChews: 'Calming Chamomile Chews',
+                chewToys: 'Carved Chew Toy'
+              };
+              this.hud.toast(`✨ Crafted ${r.qty} ${names[r.output] || r.output}!`);
+            },
+            () => this._endDayAndShowLedger()
+          );
+        }
+      };
+    }
+    if (dist2D(p.x, p.z, LANDMARKS.cabinDoor.x, LANDMARKS.cabinDoor.z) < 4.0) {
+      return {
+        label: `Cabin Porch — Sleep & End Day ${this.state.day}`,
+        shortLabel: 'Sleep',
+        action: () => this._endDayAndShowLedger()
+      };
+    }
+
+    // 5b. Adoption Gate Signboard (Invite/Pause Adopters on demand!)
+    if (dist2D(p.x, p.z, LANDMARKS.donationBox.x, LANDMARKS.donationBox.z) < 3.6) {
+      return {
+        label: 'Adoption Gate Signboard (Adopter Pacing)',
+        shortLabel: 'Gate',
+        action: () => {
+          this.shopModal.openAdoptionGateBoard(
+            this.state,
+            this.economy,
+            () => {
+              this.state.inviteAdoptersToday = true;
+              this.state.pauseAdoptersToday = false;
+              this.villagerManager.spawnAdoptionVisitorsIfDue(
+                this.state,
+                this.economy,
+                (msg, kind) => this.hud.toast(msg, kind),
+                true
+              );
+            },
+            () => {
+              this.state.pauseAdoptersToday = !this.state.pauseAdoptersToday;
+              this.hud.toast(
+                this.state.pauseAdoptersToday
+                  ? '🔕 Adopter visits paused for today — enjoy a relaxed care & foraging day!'
+                  : '🔔 Adopter visits resumed!'
+              );
+            }
+          );
+        }
+      };
+    }
+
+    // 6. Willowbrook Village Shops & Bark Board
+    if (dist2D(p.x, p.z, LANDMARKS.pawsShop.x, LANDMARKS.pawsShop.z + 4.4) < 4.8) {
+      return {
+        label: 'Paws & Provisions (Supplies & Mentor Gear)',
+        shortLabel: 'Shop',
+        action: () => {
+          this.shopModal.openPawsAndProvisions(this.state, this.gameData, (item) => {
+            this.hud.toast(`🛍️ Bought ${item.name}!`);
+            SaveSystem.save(this.state);
+          });
+        }
+      };
+    }
+    if (dist2D(p.x, p.z, LANDMARKS.oakShop.x, LANDMARKS.oakShop.z + 4.4) < 4.8) {
+      return {
+        label: 'Oak & Hammer (Sanctuary Kennels & Upgrades)',
+        shortLabel: 'Builds',
+        action: () => {
+          this.shopModal.openOakAndHammer(this.state, this.gameData, (up) =>
+            this._handleUpgradePurchased(up)
+          );
+        }
+      };
+    }
+    if (dist2D(p.x, p.z, LANDMARKS.barkBoard.x + 1.0, LANDMARKS.barkBoard.z - 2.2) < 5.0) {
+      return {
+        label: 'Bark Board & Craft Market Stall',
+        shortLabel: 'Board',
+        action: () => {
+          this.shopModal.openBarkBoardAndStall(this.state, this.gameData, (kind, payload) => {
+            if (kind === 'job') {
+              this.hud.toast(`📋 Completed "${payload.title}"! (+${payload.reward}c, +1 Rep)`);
+              const unlocked = unlockMentorTraitsForReputation(this.state, this.gameData);
+              unlocked.forEach((tr) =>
+                this.hud.toast(`🌟 ${this.state.mentorDog.name} unlocked Mentor Trait: ${tr.label}!`)
+              );
+            } else {
+              this.hud.toast('🪙 Sold crafted goods at the Village Stall!');
+            }
+            SaveSystem.save(this.state);
+          });
+        }
+      };
+    }
+    if (dist2D(p.x, p.z, LANDMARKS.bakery.x, LANDMARKS.bakery.z - 4.4) < 4.8) {
+      return {
+        label: "Barnaby's Bakery — Say Hello",
+        shortLabel: 'Bakery',
+        action: () => {
+          this.spatialAudio.playChime([523.25, 659.25], 0.06);
+          this.hud.toast(
+            "🥐 Barnaby: 'Keep up the wonderful sanctuary work! If you ever run low on kibble & coins, I'll leave a free Care Basket at your gate!'"
+          );
+        }
+      };
+    }
+
+    // 7. Persistent Adopted Dog & Villager strolling Willowbrook Village!
+    const walker = this.villagerManager.getClosestTownWalker(p, 4.0);
+    if (walker) {
+      return {
+        label: `Greet ${walker.villager.name.split(' ')[0]} & ${walker.record.dogName}!`,
+        shortLabel: 'Greet',
+        action: () => {
+          this.spatialAudio.playBark(true);
+          if (!walker.tippedToday) {
+            walker.tippedToday = true;
+            this.state.coins += 8;
+            this.state.todayLedger.donationCoins += 8;
+            this.spatialAudio.playChime([659.25, 880], 0.06);
+            this.feedbackFX.spawnPopup(walker.villagerMesh.group.position, '+8 🪙', '#5E3B1E');
+            this.hud.toast(
+              `❤️ ${walker.record.dogName} wagged happily! ${walker.villager.name.split(' ')[0]} slipped you +8 Coins for the sanctuary!`
+            );
+            SaveSystem.save(this.state);
+          } else {
+            this.hud.toast(`❤️ ${walker.record.dogName} loves living in Willowbrook Village!`);
+          }
+        }
+      };
+    }
+
+    // 8. Forageable Pickup (Berries / Herbs / Chamomile / Pinecones / Timber + Wild Scared-Dog Surprise!)
+    const forage = this.forageSystem.getClosestPickup(p, 3.2);
+    if (forage) {
+      return {
+        label: `Forage ${forage.meta.icon} ${forage.meta.label}`,
+        shortLabel: 'Forage',
+        action: () => {
+          if (this.forageSystem.collect(forage)) {
+            this.state.inventory[forage.meta.key] =
+              (this.state.inventory[forage.meta.key] || 0) + 1;
+            this.spatialAudio.playPop(720);
+            this.feedbackFX.spawnBurst(forage.worldPos, 0xFFDF78, 7, 1.5);
+            this.feedbackFX.spawnPopup(forage.worldPos, `${forage.meta.icon} +1`);
+            this.hud.toast(`Collected ${forage.meta.icon} +1 ${forage.meta.label}!`);
+
+            // Exciting Foraging Loop: 35% chance to rustle a timid scared stray hiding nearby!
+            const outsideSanctuary = !this.fetchBall.isInsideSanctuary(p, this.state.yardExpanded);
+            if (outsideSanctuary && Math.random() < 0.35) {
+              const found = this.strayManager.spawnForageSurpriseStray(
+                forage.worldPos,
+                this.collisionGrid
+              );
+              if (found) {
+                this.hud.toast(
+                  `🌿 Bush Rustle! A scared stray (${found.dogData.name}) was hiding near the ${forage.meta.label}! Sneak closer to rescue!`,
+                  'warn'
+                );
+              }
+            }
+            SaveSystem.save(this.state);
+          }
+        }
+      };
+    }
+
+    // 9. Interactive Sanctuary Dog Care & Play Menu!
+    const nearDog = this.dogAI.getClosestSanctuaryDog(p, 3.6);
+    if (nearDog) {
+      return {
+        label: `Care & Play with ${nearDog.dog.name}`,
+        shortLabel: nearDog.dog.name,
+        action: () => this._openDogCareSubmenu(nearDog)
+      };
+    }
+
+    // 10. Pet Personal Mentor Dog (Milo)
+    if (dist2D(p.x, p.z, this.dogAI.mentorPos.x, this.dogAI.mentorPos.z) < 3.8) {
+      return {
+        label: `Pet ${this.state.mentorDog.name}`,
+        shortLabel: 'Pet',
+        action: () => {
+          this.dogAI.petMentor(this.state.mentorDog.name);
+          this.spatialAudio.playBark(true);
+          this.hud.toast(`💛 ${this.state.mentorDog.name} wags happily—ready to track strays!`);
+          if (this.state.day === 1 && this.state.day1Beat === 0) {
+            this.state.day1Beat = 1;
+          }
+        }
+      };
+    }
+
+    return null;
+  }
+
+  _handleInteract() {
+    this.spatialAudio.unlock();
+    if (!this.started || this.miniGameHost.isActive || this.shopModal.isOpen) return;
+    if (this.builder.active) {
+      this._confirmBuild();
+      return;
+    }
+    if (this.currentPrompt && this.currentPrompt.action) {
+      this.currentPrompt.action();
+    }
+  }
+
+  _openDogCareSubmenu(dogEnt) {
+    const dog = dogEnt.dog;
+    this.shopModal.openDogCareMenu(dog, this.state, this.gameData, {
+      onPet: () => {
+        this.dogAI.petDog(dog.id);
+        dog.trust = Math.min(100, (dog.trust || 50) + 5);
+        this.spatialAudio.playBark(true);
+        this.feedbackFX.spawnBurst(dogEnt.rig.rootGroup.position, 0xFF8B8B, 7, 1.5);
+        this.hud.toast(`❤️ ${dog.name} melted into a belly rub! (+5% Trust)`);
+        SaveSystem.save(this.state);
+      },
+      onBrush: () => {
+        const mg = new BrushAndSnuggleMiniGame({
+          cameraRig: this.cameraRig,
+          spatialAudio: this.spatialAudio,
+          feedbackFX: this.feedbackFX,
+          dogEnt
+        });
+        this.miniGameHost.start(mg, (res) => {
+          if (!res || !res.completed) return;
+          dog.trust = Math.min(100, dog.trust + (res.spotless ? 20 : 14));
+          dog.hygiene = Math.min(100, dog.hygiene + 20);
+          dog.enrichment = Math.min(100, (dog.enrichment || 50) + 15);
+          this._syncSanctuaryEntities();
+          this.hud.toast(`🪥 ${dog.name}'s coat is gleaming! (+${res.spotless ? 20 : 14}% Trust, +20% Hygiene, +15% Fun)`);
+          SaveSystem.save(this.state);
+        });
+      },
+      onSnuffle: () => {
+        // Pick 1 foraged snack to tuck into the Snuffle Mat
+        const inv = this.state.inventory;
+        let snackKey = null;
+        let snackLabel = '';
+        if ((inv.chamomile || 0) > 0) { snackKey = 'chamomile'; snackLabel = 'Wild Chamomile 🌼'; }
+        else if ((inv.berries || 0) > 0) { snackKey = 'berries'; snackLabel = 'Wild Berries 🫐'; }
+        else if ((inv.herbs || 0) > 0) { snackKey = 'herbs'; snackLabel = 'Soothing Herbs 🌿'; }
+        else if ((inv.homemadeBiscuits || 0) > 0) { snackKey = 'homemadeBiscuits'; snackLabel = 'Homemade Biscuit 🍪'; }
+        if (!snackKey) return;
+
+        const mg = new SnuffleMatMiniGame({
+          cameraRig: this.cameraRig,
+          spatialAudio: this.spatialAudio,
+          feedbackFX: this.feedbackFX,
+          dogEnt,
+          snackLabel
+        });
+        this.miniGameHost.start(mg, (res) => {
+          if (!res || !res.completed) return;
+          this.state.inventory[snackKey] = Math.max(0, (this.state.inventory[snackKey] || 0) - 1);
+          const funGain = res.perfect ? 30 : 18;
+          const trustGain = res.perfect ? 15 : 9;
+          dog.enrichment = Math.min(100, (dog.enrichment || 50) + funGain);
+          dog.trust = Math.min(100, dog.trust + trustGain);
+          if (res.perfect && !dog.isDaycare) {
+            dog.dailyFocus = (dog.dailyFocus || 1) + 1;
+          }
+          this._syncSanctuaryEntities();
+          this.hud.toast(
+            `🧩 ${dog.name} loved the Snuffle Mat! (+${funGain}% Fun, +${trustGain}% Trust${res.perfect && !dog.isDaycare ? ', +1 Mentor Focus!' : ''})`
+          );
+          SaveSystem.save(this.state);
+        });
+      },
+      onGiveToy: () => {
+        if ((this.state.inventory.chewToys || 0) <= 0) return;
+        this.state.inventory.chewToys--;
+        dog.enrichment = Math.min(100, (dog.enrichment || 50) + 32);
+        dog.trust = Math.min(100, dog.trust + 12);
+        this.dogAI.petDog(dog.id);
+        this.spatialAudio.playChime([523.25, 659.25, 783.99], 0.06);
+        this.feedbackFX.spawnBurst(dogEnt.rig.rootGroup.position, 0xFFCF70, 10, 2.0);
+        this._syncSanctuaryEntities();
+        this.hud.toast(`🦴 ${dog.name} zoomed around with the Carved Chew Toy! (+32% Fun, +12% Trust)`);
+        SaveSystem.save(this.state);
+      },
+      onBath: () => this._startWashTubFlow(dog),
+      onMeal: () => this._startBowlBalanceFlow(dog),
+      onTrain: () => this._startLeadAndMirrorFlow(dog)
+    });
+  }
+
+  _launchReadAndToss(stray, isKennelFull) {
+    const personality = this.gameData.personalities.find(
+      (p) => p.id === stray.dogData.personality
+    );
+    const mg = new ReadAndTossMiniGame({
+      scene: this.scene,
+      cameraRig: this.cameraRig,
+      spatialAudio: this.spatialAudio,
+      feedbackFX: this.feedbackFX,
+      player: this.player,
+      dogAI: this.dogAI,
+      stray,
+      gameState: this.state,
+      personality,
+      isKennelFull,
+      touchMode: this.input.touchMode
+    });
+
+    this.miniGameHost.start(mg, (res) => {
+      if (!res || res.outcome === 'cancelled') return;
+
+      if (res.outcome === 'marked_den') {
+        this.strayManager.markStrayDen(stray, res.preTrust);
+        const existing = this.state.markedDens.find((d) => d.dogData?.id === stray.dogData.id);
+        if (!existing) {
+          this.state.markedDens.push({
+            nodeId: stray.nodeId,
+            wx: stray.worldPos.x,
+            wz: stray.worldPos.z,
+            dogData: stray.dogData,
+            preTrust: res.preTrust
+          });
+        }
+        this.hud.toast(
+          `🐾 Marked Den for ${stray.dogData.name} (50% Pre-Trust locked)! Build a kennel or adopt out a dog to bring them home.`
+        );
+        SaveSystem.save(this.state);
+      } else if (res.outcome === 'rescued') {
+        const startPos = stray.worldPos.clone();
+        const dogData = stray.dogData;
+        dogData.trust = Math.max(dogData.trust, 50);
+        this.strayManager.removeStray(stray.id);
+        this.state.markedDens = this.state.markedDens.filter((d) => d.dogData?.id !== dogData.id);
+        this.dogAI.startLeashedRescue(dogData, startPos);
+        this.hud.toast(
+          `🎉 Rescued ${dogData.name}! Walk south through your Sanctuary Adoption Gate to welcome them home.`
+        );
+      } else if (res.outcome === 'spooked') {
+        this.strayManager._flushStray(stray, (msg, kind) => this.hud.toast(msg, kind));
+      }
+    });
+  }
+
+  _startWashTubFlow(preselectedDog = null) {
+    const dogs = this.state.sanctuaryDogs;
+    if (dogs.length === 0) {
+      this.hud.toast('Rescue a muddy stray first before using the Wash Tub!', 'warn');
+      return;
+    }
+    const startForDog = (dog) => {
+      const ent = this.dogAI.sanctuaryEntities.get(dog.id);
+      if (!ent) return;
+
+      const mg = new ScrubPluckDodgeMiniGame({
+        cameraRig: this.cameraRig,
+        spatialAudio: this.spatialAudio,
+        feedbackFX: this.feedbackFX,
+        dogAI: this.dogAI,
+        dogEnt: ent,
+        hasDeluxeTub: hasUpgrade(this.state, 'deluxe_wash_tub'),
+        touchMode: this.input.touchMode
+      });
+      this.miniGameHost.start(mg, (res) => {
+        if (!res || !res.completed) return;
+        // Only deduct wash supply on completed bath!
+        if ((this.state.inventory.oatWash || 0) > 0) this.state.inventory.oatWash--;
+        else if ((this.state.inventory.shampoo || 0) > 0) this.state.inventory.shampoo--;
+        dog.hygiene = 100;
+        dog.bathedSinceArrival = true;
+        dog.trust = Math.min(100, dog.trust + (res.sparklingBonus ? 18 : 10));
+        if (res.sparklingBonus) dog.enrichment = Math.min(100, (dog.enrichment || 50) + 15);
+        this._syncSanctuaryEntities();
+        this.hud.toast(
+          res.sparklingBonus
+            ? `✨ ${dog.name} is Sparkling Clean! (+18% Trust, +15% Wellness)`
+            : `🫧 ${dog.name} is clean and fluffy! (+10% Trust)`
+        );
+        if (this.state.day === 1 && this.state.day1Beat === 3) {
+          this.state.day1Beat = 4;
+        }
+        SaveSystem.save(this.state);
+      });
+    };
+
+    if (preselectedDog) {
+      startForDog(preselectedDog);
+    } else if (dogs.length === 1) {
+      startForDog(dogs[0]);
+    } else {
+      const sorted = [...dogs].sort((a, b) => a.hygiene - b.hygiene);
+      this.shopModal.openDogPicker(
+        '🫧 Choose Dog to Bathe',
+        'Muddy rescues benefit most from Scrub, Pluck & Dodge!',
+        sorted,
+        this.gameData,
+        startForDog
+      );
+    }
+  }
+
+  _startBowlBalanceFlow(preselectedDog = null) {
+    const allDogs = [...this.state.sanctuaryDogs];
+    if (this.state.daycare?.droppedOff && !this.state.daycare.pickedUp && this.state.daycare.dog) {
+      allDogs.push(this.state.daycare.dog);
+    }
+    if (allDogs.length === 0) {
+      this.hud.toast('Welcome Pip for Daycare or rescue a stray before prepping meals!', 'warn');
+      return;
+    }
+    if (this.state.inventory.kibble <= 0 && this.state.inventory.homemadeBiscuits <= 0) {
+      this.hud.toast('Out of Kibble! Forage berries & herbs to craft Biscuits or visit Paws & Provisions.', 'warn');
+      return;
+    }
+
+    const isBatchMode = hasUpgrade(this.state, 'gravity_feeder') && allDogs.length > 1;
+
+    const launch = (dog) => {
+      const breed = this.gameData.dogBreeds.find((b) => b.id === dog.breedId);
+      const personality = this.gameData.personalities.find((p) => p.id === dog.personality);
+      const mg = new BowlBalanceMiniGame({
+        cameraRig: this.cameraRig,
+        buildingFactory: this.buildingFactory,
+        spatialAudio: this.spatialAudio,
+        feedbackFX: this.feedbackFX,
+        gameState: this.state,
+        dog,
+        breed,
+        personality,
+        isBatchMode,
+        touchMode: this.input.touchMode
+      });
+      this.miniGameHost.start(mg, (res) => {
+        if (!res || !res.completed) return;
+
+        // Precision pour saves 30% kibble; if kibble === 0, consume 1 Homemade Biscuit as meal base!
+        if (this.state.inventory.kibble > 0) {
+          if (!res.balancedPour || Math.random() > 0.35) {
+            this.state.inventory.kibble = Math.max(0, this.state.inventory.kibble - 1);
+          }
+        } else if (this.state.inventory.homemadeBiscuits > 0) {
+          this.state.inventory.homemadeBiscuits = Math.max(
+            0,
+            this.state.inventory.homemadeBiscuits - 1
+          );
+        }
+        for (const t of res.toppers) {
+          this.state.inventory[t] = Math.max(0, (this.state.inventory[t] || 0) - 1);
+        }
+
+        const targets = isBatchMode ? allDogs : [dog];
+        for (const d of targets) {
+          const pers = this.gameData.personalities.find((p) => p.id === d.personality);
+          d.hunger = 100;
+          d.fedToday = true;
+          let trustBoost = res.balancedPour ? 8 : 5;
+          if (res.toppers.includes('berries')) {
+            d.dailyFocus = (d.dailyFocus || 1) + 1;
+            if (pers?.preferredTopper === 'berries') {
+              d.enrichment = Math.min(100, (d.enrichment || 50) + 18);
+              trustBoost += 6;
+            }
+          }
+          if (res.toppers.includes('herbs')) {
+            d.enrichment = Math.min(100, (d.enrichment || 50) + 20);
+            trustBoost += pers?.preferredTopper === 'herbs' ? 12 : 6;
+          }
+          if (res.toppers.includes('homemadeBiscuits')) {
+            trustBoost += pers?.preferredTopper === 'homemadeBiscuits' ? 22 : 15;
+          }
+          d.trust = Math.min(100, d.trust + trustBoost);
+        }
+
+        this._syncSanctuaryEntities();
+        const extraMsg = res.toppers.includes('berries') ? ' (+1 Mentor Focus!)' : '';
+        this.hud.toast(
+          isBatchMode
+            ? `⚖️ Pack Batch Meal served to all ${targets.length} dogs!${extraMsg}`
+            : `⚖️ Served ${dog.name}!${res.balancedPour ? ' Balanced Pour!' : ''}${extraMsg}`
+        );
+        if (this.state.day === 1 && this.state.day1Beat === 1) {
+          this.state.day1Beat = 2;
+        }
+        SaveSystem.save(this.state);
+      });
+    };
+
+    if (preselectedDog && !isBatchMode) {
+      launch(preselectedDog);
+    } else if (isBatchMode || allDogs.length === 1) {
+      launch(allDogs[0]);
+    } else {
+      const sorted = [...allDogs].sort((a, b) => a.hunger - b.hunger);
+      this.shopModal.openDogPicker(
+        '⚖️ Choose Dog to Feed',
+        'Prep a balanced kibble bowl with optional foraged toppers.',
+        sorted,
+        this.gameData,
+        launch
+      );
+    }
+  }
+
+  _startLeadAndMirrorFlow(preselectedDog = null) {
+    const eligible = this.state.sanctuaryDogs.filter(
+      (d) => (d.trainedToday || 0) < (d.dailyFocus || 1)
+    );
+    if (this.state.sanctuaryDogs.length === 0) {
+      this.hud.toast('Rescue a stray first so your Mentor Dog has a pupil!', 'warn');
+      return;
+    }
+    if (eligible.length === 0) {
+      this.hud.toast(
+        'All dogs used their Daily Focus! Feed Wild Berries in Bowl Balance for +1 Focus, or train tomorrow.',
+        'warn'
+      );
+      return;
+    }
+
+    const pickTraitAndRun = (dog) => {
+      this.shopModal.openTraitPicker(dog, this.state, this.gameData, (traitInfo) => {
+        const ent = this.dogAI.sanctuaryEntities.get(dog.id);
+        if (!ent) return;
+        const curesHabit = this.gameData.traits.negativeHabits.find(
+          (h) => h.curedBy === traitInfo.id && (dog.negativeHabits || []).includes(h.id)
+        );
+        const mg = new LeadAndMirrorMiniGame({
+          cameraRig: this.cameraRig,
+          spatialAudio: this.spatialAudio,
+          feedbackFX: this.feedbackFX,
+          dogAI: this.dogAI,
+          dogEnt: ent,
+          gameState: this.state,
+          traitInfo,
+          curesHabit,
+          hasWhistle: this.state.mentorDog.gear.trainingWhistle,
+          touchMode: this.input.touchMode
+        });
+
+        this.miniGameHost.start(mg, (res) => {
+          if (!res || !res.completed) return;
+          dog.trainedToday = (dog.trainedToday || 0) + 1;
+          dog.traitProgress = dog.traitProgress || {};
+          const nextProg = Math.min(100, (dog.traitProgress[traitInfo.id] || 0) + res.masteryGain);
+          dog.traitProgress[traitInfo.id] = nextProg;
+          dog.trust = Math.min(100, dog.trust + 12);
+
+          if (nextProg >= 100) {
+            if (!dog.positiveTraits.includes(traitInfo.id)) {
+              dog.positiveTraits.push(traitInfo.id);
+            }
+            if (curesHabit) {
+              dog.negativeHabits = dog.negativeHabits.filter((id) => id !== curesHabit.id);
+            }
+            this.state.todayLedger.traitsTaught += 1;
+            this.hud.toast(
+              curesHabit
+                ? `🌟 ${dog.name} cured ${curesHabit.label} & learned ${traitInfo.label}!`
+                : `🌟 ${dog.name} mastered ${traitInfo.label}!`
+            );
+          } else {
+            this.hud.toast(
+              `🔔 Great session! ${dog.name} reached ${nextProg}% mastery in ${traitInfo.label} (+12% Trust).`
+            );
+          }
+
+          if (this.state.day === 1 && this.state.day1Beat === 4) {
+            this.state.day1Beat = 5;
+          }
+          this._syncSanctuaryEntities();
+          SaveSystem.save(this.state);
+        });
+      });
+    };
+
+    if (preselectedDog && eligible.some((d) => d.id === preselectedDog.id)) {
+      pickTraitAndRun(preselectedDog);
+    } else if (eligible.length === 1) {
+      pickTraitAndRun(eligible[0]);
+    } else {
+      this.shopModal.openDogPicker(
+        `🔔 Lead & Mirror with ${this.state.mentorDog.name}`,
+        'Choose a rescue dog to mentor today.',
+        eligible,
+        this.gameData,
+        pickTraitAndRun
+      );
+    }
+  }
+
+  _handleUpgradePurchased(up) {
+    if (up.unlocksEastWing) {
+      this.state.yardExpanded = true;
+      this.state.charm += up.charmAdd || 6;
+      this.foliage.unlockEastExpansion();
+      this.hud.toast('🏡 East Courtyard Expansion unlocked! Max sanctuary capacity raised to 10 dogs!');
+      SaveSystem.save(this.state);
+      return;
+    }
+    if (up.id === 'deluxe_wash_tub') {
+      const rec = { id: `deluxe_wash_tub_${Date.now()}`, type: 'deluxe_wash_tub', x: -14, z: -60 };
+      this.state.placedUpgrades.push(rec);
+      this.state.charm += up.charmAdd || 2;
+      this.buildingFactory.spawnPlacedUpgrade(rec);
+      this.hud.toast('🫧 Warm-Water Wash Tub installed! +40% scrub speed & wider Towel Shield window!');
+      SaveSystem.save(this.state);
+      return;
+    }
+
+    // Placeable upgrade -> store pending & notify player!
+    this.state.pendingBuildItem = up;
+    this.hud.toast(
+      `🔨 Bought ${up.name}! Walk back to your Sanctuary Yard & press [B] / Build to place it.`
+    );
+    SaveSystem.save(this.state);
+  }
+
+  _completeAdoption(dog, villager, offer) {
+    this.state.sanctuaryDogs = this.state.sanctuaryDogs.filter((d) => d.id !== dog.id);
+    this.state.coins += offer.payout;
+    this.state.reputation += offer.perfectMatch ? 2 : 1;
+    this.state.todayLedger.adoptionCoins += offer.payout;
+    this.state.todayLedger.dogsAdopted += 1;
+
+    this.state.adoptedHistory.push({
+      dogName: dog.name,
+      breedId: dog.breedId,
+      villagerId: villager.id,
+      villagerName: villager.name,
+      dayAdopted: this.state.day,
+      payout: offer.payout
+    });
+
+    this.villagerManager.removeAdoptionVisitor(villager.id);
+    this._syncSanctuaryEntities();
+    this.spatialAudio.playChime([523.25, 659.25, 783.99, 1046.5], 0.075);
+
+    this.hud.toast(
+      `💌 ${dog.name} was adopted by ${villager.name} for +${offer.payout} Coins! Spot them strolling Willowbrook Village tomorrow!`
+    );
+
+    const grants = this.economy.checkMayorGrants(this.state);
+    grants.forEach((g) => this.hud.toast(g));
+
+    const unlocked = unlockMentorTraitsForReputation(this.state, this.gameData);
+    unlocked.forEach((tr) =>
+      this.hud.toast(`🌟 ${this.state.mentorDog.name} unlocked Mentor Trait: ${tr.label}!`)
+    );
+
+    SaveSystem.save(this.state);
+  }
+
+  _endDayAndShowLedger() {
+    if (this.shopModal.isOpen || this.miniGameHost.isActive) return;
+
+    // Auto-welcome any leashed rescued dog if curfew/sleep happens while walking them home!
+    if (this.dogAI.leashedRescue) {
+      const cap = getKennelCapacity(this.state);
+      const rescued = this.dogAI.clearLeashedRescue();
+      if (rescued && this.state.sanctuaryDogs.length < cap) {
+        this.state.sanctuaryDogs.push(rescued);
+        this.state.todayLedger.dogsRescued += 1;
+      }
+    }
+
+    // Auto-complete daycare pickup payout if player forgot before curfew
+    if (this.state.daycare?.droppedOff && !this.state.daycare.pickedUp) {
+      this.state.daycare.pickedUp = true;
+      this.state.coins += this.state.daycare.payout;
+      this.state.todayLedger.daycareCoins += this.state.daycare.payout;
+    }
+
+    SaveSystem.save(this.state);
+    showDailyLedger(this.shopModal, this.state, () => {
+      this.state.day += 1;
+      this.state.timeOfDay = 420; // 07:00
+      const startPos = mapToWorld(0, -34);
+      this.player.setPosition(startPos.x, startPos.z);
+      this.dogAI.mentorPos.set(startPos.x + 2, getTerrainHeight(startPos.x + 2, startPos.z + 1), startPos.z + 1);
+
+      const events = this.economy.prepareNewDay(this.state);
+      this._populateWorldForDay();
+      // Always place all sanctuary dogs cleanly on the sunlit central yard every morning!
+      this.dogAI.gatherSanctuaryDogsForMorning(this.state.yardExpanded);
+      events.forEach((e) => this.hud.toast(e));
+      this.spatialAudio.playChime([523.25, 659.25, 783.99], 0.07);
+      SaveSystem.save(this.state);
+    });
+  }
+
+  _step(dt) {
+    this.worldBuilder.update(dt);
+    this.buildingFactory.update(dt);
+
+    if (!this.started) {
+      // Gentle living diorama idle orbit on title screen
+      const t = performance.now() * 0.00018;
+      const home = LANDMARKS.sanctuaryCenter;
+      this.cameraRig.setMiniGameOverride(
+        new THREE.Vector3(home.x + Math.sin(t) * 18, 19, home.z + Math.cos(t) * 20),
+        new THREE.Vector3(home.x - 1, 1.2, home.z)
+      );
+      this.cameraRig.update(dt, this.player.position, this.player.velocity);
+      this.gameRenderer.updateShadowFocus(home, this.dayNight.sunDir);
+      return;
+    }
+
+    const pausedClock = this.miniGameHost.isActive || this.shopModal.isOpen || this.builder.active;
+    const frozenPlayer = pausedClock;
+
+    // 1. Time & Dynamic Day/Night Lighting
+    const timeRes = this.dayNight.update(
+      dt,
+      this.state.timeOfDay,
+      pausedClock,
+      this.player.position
+    );
+    this.state.timeOfDay = timeRes.timeOfDay;
+    if (timeRes.reachedCurfew && !this._curfewTriggered && !pausedClock) {
+      this._curfewTriggered = true;
+      this.hud.toast('🌙 21:00 — Cozy evening curfew! Wrapping up the day...');
+      this._endDayAndShowLedger();
+    }
+
+    // 2. Player & Camera
+    this.player.update(dt, this.input, frozenPlayer, this.spatialAudio);
+    if (!this.miniGameHost.isActive) {
+      this.cameraRig.clearOverride();
+    }
+    this.cameraRig.update(dt, this.player.position, this.player.velocity);
+    this.gameRenderer.updateShadowFocus(this.player.position, this.dayNight.sunDir);
+    this.spatialAudio.updateListener(this.player.position);
+
+    // 3. Check if leashed newly rescued dog crossed into Sanctuary Homestead!
+    if (
+      this.dogAI.leashedRescue &&
+      this.fetchBall.isInsideSanctuary(this.player.position, this.state.yardExpanded)
+    ) {
+      const dogData = this.dogAI.clearLeashedRescue();
+      if (dogData) {
+        this.state.sanctuaryDogs.push(dogData);
+        this.state.todayLedger.dogsRescued += 1;
+        this._syncSanctuaryEntities();
+        this.spatialAudio.playChime([523.25, 659.25, 783.99, 1046.5], 0.065);
+        this.hud.toast(
+          `🏡 Welcome home, ${dogData.name}! Give them a warm bath at the Wash Tub.`
+        );
+        if (this.state.day === 1 && this.state.day1Beat < 3) {
+          this.state.day1Beat = 3;
+        }
+        SaveSystem.save(this.state);
+      }
+    }
+
+    // 4. Entities, Strays, Forage, Villagers, Fetch Ball
+    this.forageSystem.update(dt);
+    this.strayManager.update(
+      dt,
+      this.player.position,
+      this.player.speed,
+      this.player.crouching,
+      this.miniGameHost.isActive,
+      (msg, kind) => this.hud.toast(msg, kind)
+    );
+
+    const nearestStray = this.strayManager.getNearestStray(this.player.position);
+    const activeQuestTarget = this.villagerManager.getActiveQuestTarget(this.state);
+
+    this.dogAI.update(dt, {
+      playerPos: this.player.position,
+      gameState: this.state,
+      nearestStray,
+      activeQuestTarget,
+      fetchBall: this.fetchBall,
+      inMiniGame: this.miniGameHost.isActive
+    });
+
+    this.villagerManager.update(
+      dt,
+      this.state,
+      this.economy,
+      this.strayManager,
+      (msg, kind) => this.hud.toast(msg, kind)
+    );
+
+    // Bank-Shot Fetch aim preview & physics update
+    this.feedbackFX.update(dt);
+    if (this.fetchBall.aiming) {
+      this.fetchBall.updateAimPreview(dt, this.player.position, this.player.yaw, this.state.yardExpanded);
+    }
+    this.fetchBall.update(dt, this.dogAI, (res) => {
+      if (res.timedOut) {
+        this.hud.toast('🎾 Ball rolled to a stop — toss again!', 'warn');
+        return;
+      }
+      if (res.retriever && !res.retriever.isMentor) {
+        const dog = res.retriever.dog;
+        const mult = dog.personality === 'goofball' ? 1.5 : 1.0;
+        const gain = Math.round(res.enrichment * mult);
+        dog.enrichment = Math.min(100, (dog.enrichment || 50) + gain);
+        if (res.packBond) {
+          dog.trust = Math.min(100, dog.trust + 10);
+        }
+        const trickTag =
+          res.hitFence && res.hitRamp
+            ? '3× Fence + Ramp Bank-Shot!'
+            : res.hitRamp
+              ? '2× Agility Ramp Bank-Shot!'
+              : res.hitFence
+                ? '2× Fence Bank-Shot!'
+                : 'Nice Catch!';
+        this.feedbackFX.spawnBurst(res.retriever.rig.rootGroup.position, 0xFFCF70, 10, 2.0);
+        this.feedbackFX.spawnPopup(
+          res.retriever.rig.rootGroup.position,
+          `🎾 +${gain}% Fun${res.packBond ? ' +10% Trust' : ''}`,
+          '#26562B'
+        );
+        this.hud.toast(
+          `🎾 ${trickTag} ${dog.name} +${gain}% Fun${res.packBond ? ' & +10% Pack Trust with ' + this.state.mentorDog.name : ''}!`
+        );
+        SaveSystem.save(this.state);
+      } else {
+        this.feedbackFX.spawnBurst(this.dogAI.mentorPos, 0xC8F03E, 8, 1.6);
+        this.hud.toast(`🎾 ${this.state.mentorDog.name} happily fetched the ball!`);
+      }
+    });
+
+    // 5. Sanctuary Builder or Active Mini-Game
+    if (this.builder.active) {
+      this.builder.update(dt, this.input, this.cameraRig.camera, this.state);
+    }
+    if (this.miniGameHost.isActive) {
+      this.miniGameHost.update(dt, this.input);
+    }
+
+    // 6. Contextual Prompt & HUD Refresh
+    if (!pausedClock) {
+      this.currentPrompt = this._findContextualInteraction();
+      this.hud.setPrompt(this.currentPrompt, this.input.touchMode);
+    } else {
+      this.currentPrompt = null;
+      this.hud.setPrompt(null, this.input.touchMode);
+    }
+
+    this.hud.update(
+      this.state,
+      this.player.position,
+      this.player.yaw,
+      this.strayManager,
+      this.villagerManager,
+      this.dogAI.leashedRescue
+    );
+
+    this.input.clearFrame();
+  }
+
+  _loop(now) {
+    requestAnimationFrame((t) => this._loop(t));
+    const frameDt = Math.min(0.1, (now - this._lastTime) / 1000);
+    this._lastTime = now;
+    this._accum += frameDt;
+
+    const fixedStep = 1 / 60;
+    while (this._accum >= fixedStep) {
+      this._step(fixedStep);
+      this._accum -= fixedStep;
+    }
+
+    this.gameRenderer.render(this.cameraRig.camera);
+  }
+}
+
+const game = new PawsteadGame();
+game.init().catch((err) => {
+  console.error('Pawstead initialization failed:', err);
+});
