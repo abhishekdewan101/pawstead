@@ -299,7 +299,7 @@ export class ShopModal {
         const status = j.completed
           ? '✓ Completed'
           : j.type === 'sniff' && !j.foundItem
-            ? `🔎 Follow ${state.mentorDog.name} (Compass 🔎)`
+            ? `🐾 Explore nearby — ${state.mentorDog.name} will catch its scent!`
             : canTurnIn
               ? `Claim +${j.reward}c`
               : `Need ${j.reqQty} ${fmtItem(j.reqItem)}`;
@@ -993,7 +993,7 @@ export class ShopModal {
           <span class="tag">🏘️ Village (East)</span>
           <span class="tag">🌲 Woods (North)</span>
           <span class="tag">🌊 Creek & Mill (West)</span>
-          <span class="tag bad">🐾 Marked Den / Quest</span>
+          <span class="tag bad">🐾 Marked Den</span>
         </div>
       </div>
     `,
@@ -1046,7 +1046,7 @@ export class ShopModal {
         ctx.fillText('🌸 Gazebo', 302, 298);
         ctx.fillText('Old Mill', 36, 146);
 
-        // Marked Dens
+        // Marked Dens (only spots the player already discovered!)
         for (const s of strayManager.activeStrays) {
           if (!s.markedDen) continue;
           const m = worldToMap(s.worldPos.x, s.worldPos.z);
@@ -1056,17 +1056,6 @@ export class ShopModal {
           ctx.arc(dx, dy, 6, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
-        }
-
-        // Active Sniff Quest Target
-        const qt = villagerManager.getActiveQuestTarget(state);
-        if (qt) {
-          const m = worldToMap(qt.x, qt.z);
-          const [qx, qy] = toPx(m.x, m.z);
-          ctx.fillStyle = '#D9574A';
-          ctx.beginPath();
-          ctx.arc(qx, qy, 6, 0, Math.PI * 2);
-          ctx.fill();
         }
 
         // Player dot

@@ -139,8 +139,8 @@ export class WorldSignifiers {
     }
     if (villagerManager.rescueDropoffVisitor) return villagerManager.rescueDropoffVisitor.pos;
     if (villagerManager.daycareVisitor?.isPickup) return villagerManager.daycareVisitor.pos;
-    const qt = villagerManager.getActiveQuestTarget(state);
-    if (qt) return qt;
+    // Never show a GPS arrow to undiscovered wilderness exploration items (Maya's box, etc.) —
+    // let the player explore freely and follow Milo's scent when nearby!
     return null;
   }
 

@@ -113,11 +113,6 @@ export class HUD {
       }
     }
 
-    const questTarget = villagerManager.getActiveQuestTarget(state);
-    if (questTarget) {
-      pois.push({ label: '🔎', target: questTarget, cls: 'poi den' });
-    }
-
     if (
       villagerManager.adoptionVisitors.length > 0 ||
       villagerManager.daycareVisitor ||
