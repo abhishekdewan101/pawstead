@@ -664,7 +664,7 @@ class PawsteadGame {
     if (!dc?.active) return;
     if (!dc.droppedOff) {
       dc.droppedOff = true;
-      this.hud.completeStepAndHide(1200);
+      this.hud.completeStepAndHide(1400);
       this.villagerManager.dismissDaycareVisitor();
       this._syncSanctuaryEntities();
       this.spatialAudio.playChime([523.25, 659.25, 783.99], 0.06);
@@ -1505,6 +1505,9 @@ class PawsteadGame {
       d.trust = Math.min(100, (d.trust || 50) + 8);
       if (d.isDaycare) this._completeDaycareWish('meal');
     }
+    if (this.state.day === 2 && targets.some((t) => t.isDaycare)) {
+      this.hud.completeStepAndHide(1600);
+    }
     this.hud.toast(
       `🔔 Ding-ding! The whole pack trotted over for Dinner Bell kibble (+100% Hunger, +8% Trust)!`
     );
@@ -1913,6 +1916,14 @@ class PawsteadGame {
         }
 
         this._syncSanctuaryEntities();
+        if (this.state.day === 2 && this.state.daycare?.droppedOff && !this.state.daycare.pickedUp) {
+          if (targets.some((t) => t.isDaycare)) {
+            this.hud.completeStepAndHide(1600);
+          } else if (!this.state.daycare.dog?.fedToday) {
+            // Player fed Biscuit first — gently keep reminding them to feed Pip!
+            this.hud._lastStepKey = '';
+          }
+        }
         const extraMsg = res.toppers.includes('berries') ? ' (+1 Mentor Focus!)' : '';
         const waitMsg = res.goodWaits ? ` (+${Math.min(12, res.goodWaits * 4)}% Patience Trust!)` : '';
         this.hud.toast(
@@ -1929,13 +1940,29 @@ class PawsteadGame {
     } else if (isBatchMode || allDogs.length === 1) {
       launch(allDogs[0]);
     } else {
-      const sorted = [...allDogs].sort((a, b) => a.hunger - b.hunger);
+      const prioritizeDaycare =
+        this.state.day === 2 &&
+        this.state.daycare?.droppedOff &&
+        !this.state.daycare.pickedUp &&
+        !this.state.daycare.dog?.fedToday;
+      const sorted = [...allDogs].sort((a, b) => {
+        if (prioritizeDaycare) {
+          if (a.isDaycare && !b.isDaycare) return -1;
+          if (!a.isDaycare && b.isDaycare) return 1;
+        }
+        return a.hunger - b.hunger;
+      });
       this.shopModal.openDogPicker(
-        '⚖️ Choose Dog to Feed',
-        'Prep a balanced kibble bowl with optional foraged toppers.',
+        '🍲 Choose Dog to Feed',
+        prioritizeDaycare
+          ? `Daycare guests eat first! Feed ${this.state.daycare.dog.name} before heading out for chores.`
+          : 'Prep a balanced kibble bowl with optional foraged toppers.',
         sorted,
         this.gameData,
-        launch
+        launch,
+        prioritizeDaycare
+          ? (d) => (d.isDaycare ? '<span class="tag good">🥐 Daycare Guest — Feed First!</span>' : '')
+          : null
       );
     }
   }
@@ -2193,33 +2220,40 @@ class PawsteadGame {
       this.dogAI.gatherSanctuaryDogsForMorning(this.state.yardExpanded);
       events.forEach((e) => this.hud.toast(e));
       if (this.state.day === 2) {
+        // Ensure player always has enough Kibble to feed Pip on Day 2 morning!
+        this.state.inventory.kibble = Math.max(this.state.inventory.kibble || 0, 2);
         const hasRamp = (this.state.placedUpgrades || []).some((u) => u.type === 'agility_ramp');
         const hasPendingRamp = this.state.pendingBuildItem?.id === 'agility_ramp';
         const timber = this.state.inventory.timber || 0;
-        const dcNote = this.state.daycare?.active
-          ? ` Barnaby is also at your Gate with <strong>${this.state.daycare.dog.name}</strong>!`
-          : '';
-        if (hasRamp) {
-          this.state.day2Beat = 3;
+        this.state.day2Beat = hasRamp ? 3 : hasPendingRamp || timber >= 4 ? 2 : 1;
+
+        if (this.state.daycare?.active && !this.state.daycare.droppedOff) {
+          const dcName = this.state.daycare.dog?.name || 'Pip';
+          const dcOwner = this.state.daycare.villagerName?.split(' ')[0] || 'Barnaby';
+          this.hud.showNudge({
+            portrait: this.state.daycare.dog?.breedId || 'corgi',
+            text: `🥐 <strong>Day 2 · Doggy Daycare!</strong> ${dcOwner} is at your <strong>Adoption Gate</strong> with <strong>${dcName}</strong> — follow the arrow to welcome your Daycare guest before starting chores!`,
+            duration: 0,
+            stepKey: 'd2_dc_greet'
+          });
+        } else if (hasRamp) {
           this.hud.showNudge({
             portrait: this.state.sanctuaryDogs?.[0]?.breedId || 'scruffy_terrier',
-            text: `☀️ <strong>Day 2:</strong> Follow the arrow to run your <strong>Agility Ramp</strong>, then train at the Training Lawn!${dcNote}`,
+            text: `☀️ <strong>Day 2:</strong> Follow the arrow to run your <strong>Agility Ramp</strong>, then train at the Training Lawn!`,
             duration: 0,
             stepKey: 'd2_b3_run'
           });
         } else if (hasPendingRamp || timber >= 4) {
-          this.state.day2Beat = 2;
           this.hud.showNudge({
             portrait: 'golden_mentor',
-            text: `☀️ <strong>Day 2:</strong> ${hasPendingRamp ? 'Press <strong>Build [B]</strong> in your yard to place your <strong>Agility Ramp</strong>!' : 'Follow the arrow <strong>East to Oak & Hammer</strong> to buy a <strong>Wooden Agility Ramp</strong> (60c + 4 🪵)!'}${dcNote}`,
+            text: `☀️ <strong>Day 2:</strong> ${hasPendingRamp ? 'Press <strong>Build [B]</strong> in your yard to place your <strong>Agility Ramp</strong>!' : 'Follow the arrow <strong>East to Oak & Hammer</strong> to buy a <strong>Wooden Agility Ramp</strong> (60c + 4 🪵)!'}`,
             duration: 0,
             stepKey: hasPendingRamp ? 'build_agility_ramp' : 'd2_b2_buy'
           });
         } else {
-          this.state.day2Beat = 1;
           this.hud.showNudge({
             portrait: 'golden_mentor',
-            text: `🪵 <strong>Day 2 Goal:</strong> Explore the valley & forage Fallen Timber (<strong>${timber}/4 🪵</strong>) to build an Agility Ramp!${dcNote}`,
+            text: `🪵 <strong>Day 2 Chores:</strong> Explore the valley & forage Fallen Timber (<strong>${timber}/4 🪵</strong>) to build an Agility Ramp!`,
             duration: 0,
             stepKey: 'd2_b1'
           });

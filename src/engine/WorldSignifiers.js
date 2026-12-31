@@ -135,6 +135,13 @@ export class WorldSignifiers {
       }
     }
     if (state.day === 2) {
+      // Morning Daycare First: Welcome Pip at Gate -> Feed Pip at Kitchen Bench before starting chores!
+      if (state.daycare?.active && !state.daycare.droppedOff) {
+        return villagerManager.daycareVisitor?.pos || LANDMARKS.adoptionGate;
+      }
+      if (state.daycare?.active && state.daycare.droppedOff && !state.daycare.pickedUp && !state.daycare.dog?.fedToday) {
+        return LANDMARKS.mealBench;
+      }
       // Step 1 (Forage Timber): NO arrow — let the player explore & forage freely!
       if (state.day2Beat === 2) {
         if (state.pendingBuildItem?.id === 'agility_ramp') return LANDMARKS.sanctuaryCenter;

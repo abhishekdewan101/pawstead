@@ -309,50 +309,65 @@ export class HUD {
         };
       }
     } else if (state.day === 2) {
-      const beat = Math.max(1, state.day2Beat || 1);
-      const timber = state.inventory?.timber || 0;
-      const dcNote =
-        state.daycare?.active && !state.daycare.droppedOff
-          ? ` Barnaby is also at your Gate with <strong>${state.daycare.dog?.name || 'Pip'}</strong>!`
-          : '';
-      if (beat === 1 || (beat === 2 && !state.pendingBuildItem && timber < 4)) {
+      const dc = state.daycare;
+      const dcName = dc?.dog?.name || 'Pip';
+      const dcPortrait = dc?.dog?.breedId || 'corgi';
+      const dcOwner = dc?.villagerName?.split(' ')[0] || 'Barnaby';
+
+      if (dc?.active && !dc.droppedOff) {
         next = {
-          key: 'd2_b1',
-          portrait: 'golden_mentor',
-          text: `🪵 <strong>Day 2 Goal:</strong> Explore the valley & forage Fallen Timber (<strong>${timber}/4 🪵</strong>) to build an Agility Ramp!${dcNote}`
+          key: 'd2_dc_greet',
+          portrait: dcPortrait,
+          text: `🥐 <strong>Day 2 · Doggy Daycare!</strong> ${dcOwner} is at your <strong>Adoption Gate</strong> with <strong>${dcName}</strong> — follow the arrow to welcome your Daycare guest before starting chores!`
         };
-      } else if (beat === 2) {
+      } else if (dc?.active && dc.droppedOff && !dc.pickedUp && !dc.dog?.fedToday) {
         next = {
-          key: 'd2_b2_buy',
-          portrait: 'golden_mentor',
-          text: `🔨 You have enough Timber! Follow the arrow <strong>East to Oak & Hammer</strong> to buy a <strong>Wooden Agility Ramp</strong>.`
-        };
-      } else if (beat === 3) {
-        next = {
-          key: 'd2_b3_run',
-          portrait: pupPortrait,
-          text: `🏃 Follow the arrow to your new <strong>Agility Ramp</strong> and tap it (or press <strong>E</strong>) to run the jumps!`
-        };
-      } else if (beat === 4) {
-        next = {
-          key: 'd2_b4_train',
-          portrait: pupPortrait,
-          text: `🔔 Follow the arrow to the <strong>Training Lawn</strong> to teach <strong>${pupName}</strong> a trait for Adoption Day tomorrow!`
+          key: 'd2_dc_feed',
+          portrait: dcPortrait,
+          text: `🍲 <strong>Care for ${dcName} First!</strong> Daycare dogs need meals before chores — follow the arrow to your <strong>Kitchen Bench</strong> to feed <strong>${dcName}</strong> (happy Daycare pups earn bonus coins & ⭐ Rep!).`
         };
       } else {
-        const dcPickup =
-          state.daycare?.droppedOff && !state.daycare.pickedUp && villagerManager.daycareVisitor?.isPickup;
-        next = dcPickup
-          ? {
-              key: 'd2_b5_pickup',
-              portrait: state.daycare.dog?.breedId || 'corgi',
-              text: `🪙 <strong>${state.daycare.villagerName}</strong> is at the Gate to pick up <strong>${state.daycare.dog?.name}</strong> — then rest at your Cabin Porch!`
-            }
-          : {
-              key: 'd2_b5_sleep',
-              portrait: pupPortrait,
-              text: `🌟 <strong>${pupName}</strong> is trained & adoption-ready! Follow the arrow to your <strong>Cabin Porch</strong> for Adoption Day tomorrow.`
-            };
+        const beat = Math.max(1, state.day2Beat || 1);
+        const timber = state.inventory?.timber || 0;
+        if (beat === 1 || (beat === 2 && !state.pendingBuildItem && timber < 4)) {
+          next = {
+            key: 'd2_b1',
+            portrait: 'golden_mentor',
+            text: `🪵 <strong>Day 2 Chores:</strong> ${dc?.droppedOff ? `${dcName} is happily fed! ` : ''}Explore the valley & forage Fallen Timber (<strong>${timber}/4 🪵</strong>) to build an Agility Ramp!`
+          };
+        } else if (beat === 2) {
+          next = {
+            key: 'd2_b2_buy',
+            portrait: 'golden_mentor',
+            text: `🔨 You have enough Timber! Follow the arrow <strong>East to Oak & Hammer</strong> to buy a <strong>Wooden Agility Ramp</strong>.`
+          };
+        } else if (beat === 3) {
+          next = {
+            key: 'd2_b3_run',
+            portrait: pupPortrait,
+            text: `🏃 Follow the arrow to your new <strong>Agility Ramp</strong> and tap it (or press <strong>E</strong>) to run the jumps!`
+          };
+        } else if (beat === 4) {
+          next = {
+            key: 'd2_b4_train',
+            portrait: pupPortrait,
+            text: `🔔 Follow the arrow to the <strong>Training Lawn</strong> to teach <strong>${pupName}</strong> a trait for Adoption Day tomorrow!`
+          };
+        } else {
+          const dcPickup =
+            dc?.droppedOff && !dc.pickedUp && villagerManager.daycareVisitor?.isPickup;
+          next = dcPickup
+            ? {
+                key: 'd2_b5_pickup',
+                portrait: dcPortrait,
+                text: `🪙 <strong>${dc.villagerName}</strong> is at the Gate to pick up <strong>${dcName}</strong> — then rest at your Cabin Porch!`
+              }
+            : {
+                key: 'd2_b5_sleep',
+                portrait: pupPortrait,
+                text: `🌟 <strong>${pupName}</strong> is trained & adoption-ready! Follow the arrow to your <strong>Cabin Porch</strong> for Adoption Day tomorrow.`
+              };
+        }
       }
     } else if (state.day === 3 && (state.day3Beat || 1) < 3) {
       const d3 = state.day3Beat || 1;
