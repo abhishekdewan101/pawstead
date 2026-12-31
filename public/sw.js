@@ -1,10 +1,7 @@
-const CACHE_NAME = 'pawstead-pwa-v12';
+const CACHE_NAME = 'pawstead-pwa-v13';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(['./', './manifest.webmanifest']).catch(() => {}))
-  );
 });
 
 self.addEventListener('activate', (event) => {
@@ -16,13 +13,14 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Network-first so local dev edits always load fresh, falling back to cache offline
+// Always fetch fresh HTML/JS/CSS from network (bypassing HTTP cache on navigation) so live updates show immediately!
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  const isNav = event.request.mode === 'navigate' || event.request.destination === 'document';
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, isNav ? { cache: 'no-store' } : undefined)
       .then((res) => {
-        if (res && res.status === 200 && res.type === 'basic') {
+        if (res && res.status === 200 && res.type === 'basic' && !isNav) {
           const clone = res.clone();
           caches.open(CACHE_NAME).then((c) => c.put(event.request, clone)).catch(() => {});
         }

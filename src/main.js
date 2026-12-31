@@ -145,9 +145,12 @@ class PawsteadGame {
     // Expose debug handle for playtesting & diagnostics
     window.__PAWSTEAD__ = this;
 
-    // Register PWA Service Worker for full-screen mobile installability
+    // Register PWA Service Worker & check for fresh deploys immediately
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+      navigator.serviceWorker
+        .register('./sw.js', { updateViaCache: 'none' })
+        .then((reg) => reg.update())
+        .catch(() => {});
     }
 
     // Start fixed-timestep loop
