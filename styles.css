@@ -387,7 +387,13 @@ html, body {
   pointer-events: auto;
   flex-wrap: nowrap;
   overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   max-width: 100%;
+}
+
+.inventory-strip::-webkit-scrollbar {
+  display: none;
 }
 
 .inv-chip {
@@ -1280,10 +1286,16 @@ body.touch-mode #interact-text {
 .goal-strip {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   flex-wrap: nowrap;
   max-width: 100%;
-  overflow-x: auto;
+  overflow: visible;
+  scrollbar-width: none;
+}
+
+.goal-strip::-webkit-scrollbar {
+  display: none;
 }
 
 .goal-step {

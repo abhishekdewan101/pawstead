@@ -26,9 +26,14 @@ export class MiniGameHost {
     this.overlayEl.classList.remove('hidden');
     document.getElementById('hud')?.classList.add('hidden');
 
-    this.activeGame.mount(this.overlayEl, (result) => {
-      this._finish(result);
-    });
+    try {
+      this.activeGame.mount(this.overlayEl, (result) => {
+        this._finish(result);
+      });
+    } catch (err) {
+      console.error('MiniGame mount error:', err);
+      this.stop(true);
+    }
   }
 
   _finish(result) {

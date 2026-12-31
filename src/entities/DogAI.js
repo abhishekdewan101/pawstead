@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createDogRig, updateDogRigAnimation } from './DogMeshFactory.js';
-import { getTerrainHeight, mapToWorld, dist2D } from '../world/WorldCoords.js';
+import { LANDMARKS, getTerrainHeight, mapToWorld, dist2D } from '../world/WorldCoords.js';
 
 function lerpYaw(current, target, alpha) {
   let diff = target - current;

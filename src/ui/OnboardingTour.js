@@ -154,12 +154,71 @@ export class OnboardingTour {
     const finishWithSneak = (enableSneak) => {
       this._finish(() => onStartSneaking?.(enableSneak));
     };
+    this._activeDismiss = () => finishWithSneak(true);
     this.overlayEl.querySelector('#ob-sneak-skip').addEventListener('click', () => finishWithSneak(false));
     this.overlayEl.querySelector('#ob-sneak-go').addEventListener('click', () => finishWithSneak(true));
   }
 
+  /**
+   * Unified Prominent Day 1 Storybook Step Card — used consistently across EVERY beat of Day 1
+   * (Step 2 Meal -> Step 3 Follow Milo -> Step 4 Wash Tub -> Step 5 Pickup & Rest) so there is
+   * ONE cohesive, unmistakable onboarding experience!
+   */
+  showStepCard({ portrait, title, body, buttonLabel, focusWorldPos, onContinue }) {
+    this.active = true;
+    if (focusWorldPos) {
+      const fy = getTerrainHeight(focusWorldPos.x, focusWorldPos.z);
+      this.cameraRig.setMiniGameOverride(
+        new THREE.Vector3(focusWorldPos.x + 2.6, fy + 8.0, focusWorldPos.z + 10.5),
+        new THREE.Vector3(focusWorldPos.x, fy + 1.0, focusWorldPos.z)
+      );
+      this.feedbackFX?.spawnBurst(
+        new THREE.Vector3(focusWorldPos.x, fy + 0.8, focusWorldPos.z),
+        0xFFCF70,
+        10,
+        2.0
+      );
+    }
+    this.spatialAudio?.playChime([523.25, 659.25, 783.99], 0.06);
+
+    document.getElementById('hud')?.classList.add('hidden');
+    this.overlayEl.classList.remove('hidden');
+    this.overlayEl.innerHTML = `
+      <div class="mg-top-bar" style="justify-content:flex-end;">
+        <button class="action-btn" id="ob-step-skip" type="button">Continue ▸</button>
+      </div>
+      <div style="flex:1;pointer-events:none;"></div>
+      <div class="onboarding-card">
+        <img class="breed-portrait lg" src="./portraits/${portrait || 'golden_mentor'}.png" alt="Guide" />
+        <div class="onboarding-body">
+          <h3>${title}</h3>
+          <p>${body}</p>
+        </div>
+        <button class="action-btn primary large" id="ob-step-go" type="button">${buttonLabel || '🐾 Let\'s Go!'}</button>
+      </div>
+    `;
+
+    const done = () => this._finish(onContinue);
+    this._activeDismiss = done;
+    this.overlayEl.querySelector('#ob-step-skip').addEventListener('click', done);
+    this.overlayEl.querySelector('#ob-step-go').addEventListener('click', done);
+  }
+
+  dismissActive() {
+    if (!this.active) return false;
+    if (this._activeDismiss) {
+      const fn = this._activeDismiss;
+      this._activeDismiss = null;
+      fn();
+    } else {
+      this._finish();
+    }
+    return true;
+  }
+
   _finish(onComplete) {
     this.active = false;
+    this._activeDismiss = null;
     this.dogAI.mentorOverridePose = null;
     this.dogAI.mentorTargetPos = null;
     this.cameraRig.clearOverride();

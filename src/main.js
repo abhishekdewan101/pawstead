@@ -409,6 +409,7 @@ class PawsteadGame {
       }
     });
     this.input.onAction('escape', () => {
+      if (this.onboardingTour.dismissActive()) return;
       if (this.miniGameHost.handleAction('escape')) return;
       if (this.shopModal.isOpen) this.shopModal.close();
       else if (this.builder.active) this.builder.exit();
@@ -574,7 +575,13 @@ class PawsteadGame {
             );
             if (this.state.day === 1 && this.state.day1Beat <= 1) {
               this.state.day1Beat = 2;
-              this.cameraRig.playCameraBeat(LANDMARKS.mealBench, 1.9);
+              this.onboardingTour.showStepCard({
+                portrait: 'corgi',
+                title: `Step 2/5 · 🍲 Prep ${dc.dog.name}'s Meal!`,
+                body: `Walk to the steaming <strong>Meal Bench</strong> inside your yard to mix ${dc.dog.name}'s bowl — watch out for their sneaky snout trying to steal a bite!`,
+                buttonLabel: '🍲 Go to Meal Bench!',
+                focusWorldPos: LANDMARKS.mealBench
+              });
             }
             SaveSystem.save(this.state);
           }
@@ -595,10 +602,13 @@ class PawsteadGame {
               `🪙 ${dc.villagerName} picked up ${dc.dog.name}! Earned +${total}c${wishCount ? ` & +${wishCount} ⭐ Rep (${wishCount} Wishes!)` : ''}!`
             );
             if (this.state.day === 1) {
-              this.hud.toast(
-                '🎉 Day 1 Complete! Rest at your Cabin Porch — tomorrow the whole valley & Willowbrook Village are yours to run freely!'
-              );
-              this.cameraRig.playCameraBeat(LANDMARKS.cabinDoor, 2.0);
+              this.onboardingTour.showStepCard({
+                portrait: 'golden_mentor',
+                title: '🎉 Day 1 Complete!',
+                body: `Amazing work! Walk up to your <strong>Cabin Porch</strong> to rest and view your Daily Ledger — tomorrow on <strong>Day 2</strong>, Willowbrook Village, neighbors, scenic areas & yard builds are all yours!`,
+                buttonLabel: '🌙 Head to Cabin Porch!',
+                focusWorldPos: LANDMARKS.cabinDoor
+              });
             }
             SaveSystem.save(this.state);
           }
@@ -1472,23 +1482,27 @@ class PawsteadGame {
             ? `✨ ${dog.name} is Sparkling Clean! (+18% Trust, +15% Wellness)`
             : `🫧 ${dog.name} is clean and fluffy! (+10% Trust)`
         );
-        if (this.state.day === 1 && this.state.day1Beat === 4) {
+        if (this.state.day === 1 && this.state.day1Beat >= 3 && this.state.day1Beat < 5) {
           this.state.day1Beat = 5;
           // Streamlined Day 1 Finale: advance gently to golden-hour Pickup & summon Barnaby if Pip was welcomed!
           this.state.timeOfDay = Math.max(this.state.timeOfDay, 16.75 * 60);
           if (this.state.daycare?.droppedOff && !this.state.daycare.pickedUp) {
             this.villagerManager.respawnDaycarePickupVisitor(this.state);
-            this.hud.toast(
-              `🥐 Barnaby is back at the Gate to pick up ${this.state.daycare.dog.name}! Collect your Daycare pay & tips!`
-            );
-            if (this.villagerManager.daycareVisitor) {
-              this.cameraRig.playCameraBeat(this.villagerManager.daycareVisitor.pos, 2.0);
-            }
+            this.onboardingTour.showStepCard({
+              portrait: 'corgi',
+              title: `Step 5/5 · 🪙 Barnaby's Here for ${this.state.daycare.dog.name}!`,
+              body: `Golden hour! Walk to the <strong>Adoption Gate</strong> to hand ${this.state.daycare.dog.name} back to Barnaby and collect your Daycare pay & Wish bonus tips!`,
+              buttonLabel: '🪙 Meet Barnaby at Gate!',
+              focusWorldPos: this.villagerManager.daycareVisitor?.pos || LANDMARKS.adoptionGate
+            });
           } else {
-            this.hud.toast(
-              '🎉 Great job! Rest at your Cabin Porch to wrap up Day 1 — tomorrow the whole valley opens up!'
-            );
-            this.cameraRig.playCameraBeat(LANDMARKS.cabinDoor, 2.0);
+            this.onboardingTour.showStepCard({
+              portrait: 'golden_mentor',
+              title: '🎉 Day 1 Complete!',
+              body: 'Walk to your <strong>Cabin Porch</strong> to wrap up Day 1 — tomorrow the whole valley & Willowbrook Village open up freely!',
+              buttonLabel: '🌙 Head to Cabin Porch!',
+              focusWorldPos: LANDMARKS.cabinDoor
+            });
           }
         }
         SaveSystem.save(this.state);
@@ -1598,12 +1612,30 @@ class PawsteadGame {
             : `🍲 Served ${dog.name}!${waitMsg}${extraMsg}`
         );
         if (this.state.day === 1 && this.state.day1Beat === 2) {
-          this.state.day1Beat = 3;
           const s1 = this.strayManager.activeStrays[0];
-          this.hud.toast(
-            `🐾 ${this.state.mentorDog.name} caught a scent north! Follow the glowing golden trail out your Gate!`
-          );
-          if (s1) this.cameraRig.playCameraBeat(s1.worldPos, 2.0);
+          if (s1) {
+            this.state.day1Beat = 3;
+            this.onboardingTour.showStepCard({
+              portrait: 'golden_mentor',
+              title: `Step 3/5 · 🐾 Follow ${this.state.mentorDog.name}'s Golden Scent Trail!`,
+              body: `${this.state.mentorDog.name} just caught a shy stray's scent north of your Gate! Follow ${this.state.mentorDog.name}'s glowing wisps out the Gate — they'll wait for you along the way!`,
+              buttonLabel: `🐾 Follow ${this.state.mentorDog.name}!`,
+              focusWorldPos: s1.worldPos
+            });
+          } else if (this.state.sanctuaryDogs.some((d) => !d.bathedSinceArrival)) {
+            this.state.day1Beat = 4;
+            this.onboardingTour.showStepCard({
+              portrait: 'scruffy_terrier',
+              title: 'Step 4/5 · 🫧 Warm Bath at the Wash Tub!',
+              body: 'Walk over to the bubbling <strong>Wash Tub</strong> to scrub off the mud and pluck out burrs!',
+              buttonLabel: '🫧 Go to Wash Tub!',
+              focusWorldPos: LANDMARKS.washTub
+            });
+          } else {
+            this.state.day1Beat = 5;
+            this.state.timeOfDay = Math.max(this.state.timeOfDay, 16.75 * 60);
+            this.villagerManager.respawnDaycarePickupVisitor(this.state);
+          }
         }
         SaveSystem.save(this.state);
       });
@@ -1781,6 +1813,7 @@ class PawsteadGame {
       if (rescued && this.state.sanctuaryDogs.length < cap) {
         this.state.sanctuaryDogs.push(rescued);
         this.state.todayLedger.dogsRescued += 1;
+        this.state.lastRescueDay = this.state.day;
       }
     }
 
@@ -1878,10 +1911,15 @@ class PawsteadGame {
         this.hud.toast(
           `🏡 Welcome home, ${dogData.name}! Give them a warm bath at the Wash Tub.`
         );
-        if (this.state.day === 1 && this.state.day1Beat === 3) {
+        if (this.state.day === 1 && this.state.day1Beat >= 2 && this.state.day1Beat < 4) {
           this.state.day1Beat = 4;
-          // Smooth camera glide to the bubbling Wash Tub!
-          this.cameraRig.playCameraBeat(LANDMARKS.washTub, 2.0);
+          this.onboardingTour.showStepCard({
+            portrait: dogData.breedId || 'scruffy_terrier',
+            title: `Step 4/5 · 🫧 Give ${dogData.name} a Warm Bath!`,
+            body: `${dogData.name} made it home safe, but they're covered in mud & burrs! Walk to the bubbling <strong>Wash Tub</strong> to scrub them clean!`,
+            buttonLabel: '🫧 Go to Wash Tub!',
+            focusWorldPos: LANDMARKS.washTub
+          });
         }
         SaveSystem.save(this.state);
       }
@@ -1931,6 +1969,7 @@ class PawsteadGame {
           }
         }
       );
+      this.input.clearFrame();
       return;
     }
 
@@ -2053,7 +2092,11 @@ class PawsteadGame {
 
     const fixedStep = 1 / 60;
     while (this._accum >= fixedStep) {
-      this._step(fixedStep);
+      try {
+        this._step(fixedStep);
+      } catch (err) {
+        console.error('Pawstead frame error:', err);
+      }
       this._accum -= fixedStep;
     }
 

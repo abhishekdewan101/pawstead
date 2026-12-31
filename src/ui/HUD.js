@@ -181,23 +181,20 @@ export class HUD {
     }
 
     if (state.day === 1) {
-      const steps = [
-        { icon: '🥐', label: '1. Greet Pip', idx: 1 },
-        { icon: '🍲', label: '2. Feed Pip', idx: 2 },
-        { icon: '🐾', label: `3. Follow ${mName}`, idx: 3 },
-        { icon: '🫧', label: '4. Wash Pup', idx: 4 },
-        { icon: '🪙', label: state.daycare?.pickedUp ? '5. Rest at Cabin' : '5. Pickup & Rest', idx: 5 }
-      ];
+      // Single crisp, non-scrolling current-step badge (pairs cleanly with the prominent Day 1 Storybook Cards!)
       const beat = Math.max(1, state.day1Beat || 1);
-      const html = steps
-        .map((st, i) => {
-          const isDone = beat > st.idx || (st.idx === 5 && !!state.daycare?.pickedUp);
-          const cls = isDone ? 'done' : beat === st.idx ? 'active' : '';
-          const mark = isDone ? '✓' : st.icon;
-          return `<span class="goal-step ${cls}">${mark} ${st.label}</span>${i < steps.length - 1 ? '<span class="goal-arrow">›</span>' : ''}`;
-        })
-        .join('');
-      this._setObjectiveHtml(`<span class="goal-strip">${html}</span>`);
+      const stepLabels = {
+        1: `Step 1/5 · 🥐 Greet Barnaby & Pip at Gate`,
+        2: `Step 2/5 · 🍲 Prep Pip's Meal at Meal Bench`,
+        3: `Step 3/5 · 🐾 Follow ${mName} & Sneak Up on Stray`,
+        4: `Step 4/5 · 🫧 Bathe Rescue Pup at Wash Tub`,
+        5: state.daycare?.pickedUp
+          ? `Step 5/5 · 🌙 Rest at Cabin Porch to Start Day 2!`
+          : `Step 5/5 · 🪙 Collect Pip's Pickup Pay at Gate`
+      };
+      this._setObjectiveHtml(
+        `<span class="goal-strip"><span class="goal-step active">${stepLabels[beat] || stepLabels[5]}</span></span>`
+      );
       return;
     }
 
