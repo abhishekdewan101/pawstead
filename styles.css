@@ -1573,6 +1573,157 @@ body.touch-mode #interact-text {
   cursor: not-allowed;
 }
 
+/* ---------- Sneaky Snout Kitchen Comedy, Cartoon NPC Dialogue & Daycare Wishes ---------- */
+.kitchen-stage {
+  position: relative;
+}
+
+.sneaky-snout {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 10px;
+  background: rgba(255, 252, 242, 0.97);
+  border: 3px solid var(--coral);
+  border-radius: 18px;
+  box-shadow: 0 10px 26px rgba(45, 20, 10, 0.36);
+  z-index: 30;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: pointer;
+  animation: snoutPop 0.24s cubic-bezier(0.22, 1.32, 0.36, 1);
+}
+
+.sneaky-snout img {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: 50%;
+}
+
+.sneaky-snout.from-left {
+  left: max(8px, 6vw);
+}
+
+.sneaky-snout.from-right {
+  right: max(8px, 6vw);
+}
+
+.snout-bubble {
+  font-size: 12.5px;
+  font-weight: 900;
+  color: var(--timber-dark);
+  background: var(--amber-bright);
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 2px solid var(--timber);
+  white-space: nowrap;
+}
+
+.boop-btn {
+  min-height: 40px;
+  font-size: 13px;
+}
+
+@keyframes snoutPop {
+  from { transform: translateY(-50%) scale(0.55); opacity: 0; }
+  to { transform: translateY(-50%) scale(1); opacity: 1; }
+}
+
+.npc-avatar-badge {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  border: 3px solid var(--timber);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  box-shadow: var(--shadow-sm);
+  flex-shrink: 0;
+}
+
+.cartoon-dialogue-bubble {
+  position: relative;
+  background: #FFFDF7;
+  border: 3px solid var(--timber);
+  border-radius: 20px;
+  padding: 14px 16px;
+  box-shadow: 0 6px 0 rgba(94, 59, 30, 0.16);
+}
+
+.cartoon-dialogue-bubble::before {
+  content: '';
+  position: absolute;
+  top: -12px;
+  left: 26px;
+  border-width: 0 10px 12px 10px;
+  border-style: solid;
+  border-color: transparent transparent var(--timber) transparent;
+}
+
+.cartoon-dialogue-bubble::after {
+  content: '';
+  position: absolute;
+  top: -8px;
+  left: 29px;
+  border-width: 0 7px 9px 7px;
+  border-style: solid;
+  border-color: transparent transparent #FFFDF7 transparent;
+}
+
+.dialogue-text {
+  margin: 0 0 8px 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.dialogue-tip {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: #2E6A36;
+  background: #E8F6E9;
+  padding: 6px 10px;
+  border-radius: 10px;
+}
+
+.wish-checklist {
+  background: #FFF9E8;
+  border: 2px dashed var(--amber);
+  border-radius: 12px;
+  padding: 8px 11px;
+  margin-bottom: 10px;
+  font-size: 12.5px;
+  color: var(--timber-dark);
+}
+
+.wish-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+  background: #FFFDF8;
+  border: 2px solid var(--timber-light);
+  color: var(--ink);
+}
+
+.wish-pill.done {
+  background: #DFF3E1;
+  border-color: var(--meadow);
+  color: #1F4E24;
+  text-decoration: line-through;
+}
+
 /* ---------- Compact Mobile Landscape Adaptations (Larger Ergonomic Touch Targets!) ---------- */
 @media (max-height: 500px), (max-width: 900px) {
   .hud {
@@ -1736,5 +1887,33 @@ body.touch-mode #interact-text {
   .modal-card {
     padding: 12px 14px;
     max-height: 92vh;
+  }
+  .mixing-bowl {
+    width: 112px;
+    height: 112px;
+  }
+  .mixing-bowl.stir-active {
+    width: 132px;
+    height: 132px;
+  }
+  .kitchen-tray {
+    padding: 6px 9px;
+  }
+  .ing-btn {
+    min-height: 40px;
+    padding: 5px 4px;
+    font-size: 11px;
+  }
+  .sneaky-snout {
+    padding: 6px 8px;
+    gap: 3px;
+  }
+  .sneaky-snout img {
+    width: 44px;
+    height: 44px;
+  }
+  .snout-bubble {
+    font-size: 11px;
+    padding: 2px 7px;
   }
 }

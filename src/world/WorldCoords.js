@@ -105,6 +105,15 @@ export function getRegionName(wx, wz) {
   if (wx >= 41 && wx <= 88 && mz >= -32 && mz <= 26) {
     return 'Willowbrook Village';
   }
+  if (wx >= 42 && mz <= -36) {
+    return 'Wildflower Gazebo';
+  }
+  if (wx >= -8 && wx <= 44 && mz >= 48) {
+    return 'Whispering Pines Camp';
+  }
+  if (wx <= -36 && mz >= 44) {
+    return 'Waterfall Grotto';
+  }
   if (wx <= -28 && mz <= 46) {
     return 'Creekside & Old Mill';
   }
@@ -124,6 +133,7 @@ export const LANDMARKS = {
   washTub: mapToWorld(-14, -60),
   mealBench: mapToWorld(-2, -60),
   trainingLawn: mapToWorld(4, -30),
+  napBlanket: mapToWorld(10, -49),
   villageSquare: mapToWorld(62, -4),
   pawsShop: mapToWorld(52, 13),
   oakShop: mapToWorld(72, 13),
@@ -131,6 +141,9 @@ export const LANDMARKS = {
   barkBoard: mapToWorld(72, -20),
   oldMill: mapToWorld(-73, 18),
   hayDock: mapToWorld(-72, -29),
+  wildflowerGazebo: mapToWorld(62, -60),
+  campfireClearing: mapToWorld(16, 66),
+  waterfallGrotto: mapToWorld(-62, 62),
   bridge: mapToWorld(BRIDGE_X, BRIDGE_MAP_Z_CENTER)
 };
 

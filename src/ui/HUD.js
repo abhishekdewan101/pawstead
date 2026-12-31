@@ -180,23 +180,20 @@ export class HUD {
       return;
     }
 
-    if (state.day === 1 && state.day1Beat < 5) {
+    if (state.day === 1) {
       const steps = [
-        { icon: '💛', label: mName, idx: 0 },
-        { icon: '🥐', label: 'Pip & Meal', idx: 1 },
-        { icon: '🐾', label: 'Follow Scent', idx: 2 },
-        { icon: '🫧', label: 'Bath', idx: 3 },
-        { icon: '🔔', label: 'Train', idx: 4 }
+        { icon: '🥐', label: '1. Greet Pip', idx: 1 },
+        { icon: '🍲', label: '2. Feed Pip', idx: 2 },
+        { icon: '🐾', label: `3. Follow ${mName}`, idx: 3 },
+        { icon: '🫧', label: '4. Wash Pup', idx: 4 },
+        { icon: '🪙', label: state.daycare?.pickedUp ? '5. Rest at Cabin' : '5. Pickup & Rest', idx: 5 }
       ];
+      const beat = Math.max(1, state.day1Beat || 1);
       const html = steps
         .map((st, i) => {
-          const cls =
-            state.day1Beat > st.idx
-              ? 'done'
-              : state.day1Beat === st.idx
-                ? 'active'
-                : '';
-          const mark = state.day1Beat > st.idx ? '✓' : st.icon;
+          const isDone = beat > st.idx || (st.idx === 5 && !!state.daycare?.pickedUp);
+          const cls = isDone ? 'done' : beat === st.idx ? 'active' : '';
+          const mark = isDone ? '✓' : st.icon;
           return `<span class="goal-step ${cls}">${mark} ${st.label}</span>${i < steps.length - 1 ? '<span class="goal-arrow">›</span>' : ''}`;
         })
         .join('');
@@ -208,7 +205,14 @@ export class HUD {
     if (villagerManager.rescueDropoffVisitor) {
       badge = `🐕 Found Stray at Gate!`;
     } else if (state.daycare?.droppedOff && !state.daycare.pickedUp && villagerManager.daycareVisitor?.isPickup) {
-      badge = `🪙 Daycare Pickup at Gate (+${state.daycare.payout}c)`;
+      const doneW = (state.daycare.objectives || []).filter((w) => w.done).length;
+      const totW = (state.daycare.objectives || []).length;
+      badge = `🪙 Daycare Pickup at Gate! (${doneW}/${totW} Wishes)`;
+    } else if (state.daycare?.droppedOff && !state.daycare.pickedUp && state.daycare.objectives?.length) {
+      const nextWish = state.daycare.objectives.find((w) => !w.done);
+      if (nextWish) {
+        badge = `🥐 ${state.daycare.dog.name}'s Wish: ${nextWish.label}`;
+      }
     } else if (villagerManager.adoptionVisitors.length > 0) {
       badge = `💌 Adopters at Gate!`;
     } else if (state.timeOfDay >= 19 * 60) {

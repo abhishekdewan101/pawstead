@@ -25,7 +25,7 @@ export class StrayManager {
     this._rippleGeo.rotateX(-Math.PI / 2);
   }
 
-  populateForDay(day, markedDens = []) {
+  populateForDay(day, markedDens = [], lastRescueDay = 0) {
     // Clear existing stray meshes
     for (const s of this.activeStrays) {
       this.scene.remove(s.rig.rootGroup);
@@ -36,7 +36,7 @@ export class StrayManager {
     const nodes = this.gameData.worldNodes.straySpawnNodes;
     const usedNodeIds = new Set();
 
-    // 1. Restore any previously befriended Marked Dens (supporting both curated nodes & forage surprise coordinates!)
+    // 1. Always restore any previously befriended Marked Dens so they wait safely!
     for (const den of markedDens) {
       let node = nodes.find((n) => n.id === den.nodeId);
       if (!node && typeof den.wx === 'number' && typeof den.wz === 'number') {
@@ -47,7 +47,10 @@ export class StrayManager {
       this._spawnStrayAtNode(node, den.dogData, true, den.preTrust || 50);
     }
 
-    // 2. Day 1 guarantees Node S1 right north of Sanctuary Gate for guided onboarding!
+    // 2. Sparing, Realistic Small-Town Stray Pacing:
+    //    - Day 1 has ONLY 1 guided stray (S1) so you get time to bond without feeling swamped!
+    //    - Day 2+ spawns at most 1 NEW wild stray, and ONLY after a 1-day cozy bonding cooldown
+    //      since your last rescue (never flooding the woods with 3-4 strays!).
     if (day === 1 && !usedNodeIds.has('S1')) {
       const s1 = nodes.find((n) => n.id === 'S1');
       if (s1) {
@@ -55,16 +58,18 @@ export class StrayManager {
         const dogData = this._generateStrayDogData('scruffy_terrier', 'shy_bean', 'skittish', 'Biscuit');
         this._spawnStrayAtNode(s1, dogData, false, 0);
       }
+      return;
     }
 
-    // 3. Fill up to 3 total wild strays across the 12 curated nodes
-    const available = nodes.filter((n) => !usedNodeIds.has(n.id));
-    while (this.activeStrays.length < 3 && available.length > 0) {
-      const idx = Math.floor(Math.random() * available.length);
-      const node = available.splice(idx, 1)[0];
-      usedNodeIds.add(node.id);
-      const dogData = this._generateStrayDogData();
-      this._spawnStrayAtNode(node, dogData, false, 0);
+    const cooldownReady = !lastRescueDay || day - lastRescueDay >= 2;
+    const wildCount = this.activeStrays.filter((s) => !s.markedDen).length;
+    if (cooldownReady && wildCount === 0) {
+      const available = nodes.filter((n) => !usedNodeIds.has(n.id));
+      if (available.length > 0) {
+        const node = available[Math.floor(Math.random() * available.length)];
+        const dogData = this._generateStrayDogData();
+        this._spawnStrayAtNode(node, dogData, false, 0);
+      }
     }
   }
 

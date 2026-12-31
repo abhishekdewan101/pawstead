@@ -30,6 +30,7 @@ import { SnuffleMatMiniGame } from './minigames/SnuffleMat.js';
 import { BellyRubMoment } from './minigames/BellyRubMoment.js';
 import { TugOfWarMiniGame } from './minigames/TugOfWarMiniGame.js';
 import { PhotoPoseMoment } from './minigames/PhotoPoseMoment.js';
+import { AgilityRunMiniGame } from './minigames/AgilityRunMiniGame.js';
 
 import {
   createInitialGameState,
@@ -54,6 +55,7 @@ class PawsteadGame {
     this.started = false;
     this.currentPrompt = null;
     this._curfewTriggered = false;
+    this._propUsedToday = new Set();
   }
 
   async init() {
@@ -195,6 +197,12 @@ class PawsteadGame {
     this.state.inventory.pinecones = this.state.inventory.pinecones || 0;
     this.state.inventory.chamomileChews = this.state.inventory.chamomileChews || 0;
     this.state.inventory.chewToys = this.state.inventory.chewToys || 0;
+    this.state.inventory.bouquets = this.state.inventory.bouquets || 0;
+    this.state.inventory.shinyTrinkets = this.state.inventory.shinyTrinkets || 0;
+    if (this.state.lastRescueDay === undefined) this.state.lastRescueDay = 0;
+    if (!this.state.npcCommissionsDone) this.state.npcCommissionsDone = [];
+    if (!this.state.propUsedToday) this.state.propUsedToday = [];
+    this._propUsedToday = new Set(this.state.propUsedToday);
     this.started = true;
     document.getElementById('title-overlay').classList.add('hidden');
     document.getElementById('hud').classList.remove('hidden');
@@ -217,7 +225,7 @@ class PawsteadGame {
       events.forEach((e) => this.hud.toast(e));
     }
 
-    this._populateWorldForDay();
+    this._populateWorldForDay(!fromSave);
     this.dogAI.gatherSanctuaryDogsForMorning(this.state.yardExpanded);
     this.spatialAudio.playChime([523.25, 659.25, 783.99], 0.07);
     SaveSystem.save(this.state);
@@ -236,13 +244,61 @@ class PawsteadGame {
     }
   }
 
-  _populateWorldForDay() {
+  _populateWorldForDay(isFreshMorning = true) {
     this._curfewTriggered = false;
+    if (isFreshMorning) {
+      this._propUsedToday.clear();
+      this.state.propUsedToday = [];
+      this.state.npcCommissionsDone = [];
+    }
     this.dayNight.setWeather(this.state.weather, this.scene);
     this.forageSystem.respawnDaily(this.state.weather === 'sunshower');
-    this.strayManager.populateForDay(this.state.day, this.state.markedDens);
+    this.strayManager.populateForDay(
+      this.state.day,
+      this.state.markedDens,
+      this.state.lastRescueDay || 0
+    );
     this.villagerManager.setupDay(this.state);
     this._syncSanctuaryEntities();
+  }
+
+  _markPropUsedToday(key) {
+    this._propUsedToday.add(key);
+    this.state.propUsedToday = [...this._propUsedToday];
+  }
+
+  _payoutDaycare(fromAutoSleep = false) {
+    const dc = this.state.daycare;
+    if (!dc?.droppedOff || dc.pickedUp) return 0;
+    dc.pickedUp = true;
+    const wishCount = (dc.objectives || []).filter((w) => w.done).length;
+    const wishBonus = wishCount * 15;
+    const fedBonus = dc.dog.hunger >= 75 && wishCount === 0 ? 10 : 0;
+    const total = dc.payout + wishBonus + fedBonus;
+    this.state.coins += total;
+    this.state.todayLedger.daycareCoins += total;
+    if (wishCount > 0) {
+      this.state.reputation += wishCount;
+      const unlocked = unlockMentorTraitsForReputation(this.state, this.gameData);
+      if (!fromAutoSleep) {
+        unlocked.forEach((tr) =>
+          this.hud.toast(`🌟 ${this.state.mentorDog.name} unlocked Mentor Trait: ${tr.label}!`)
+        );
+      }
+      const grants = this.economy.checkMayorGrants(this.state);
+      if (!fromAutoSleep) grants.forEach((g) => this.hud.toast(g));
+    }
+    return { total, wishCount };
+  }
+
+  _completeDaycareWish(wishId) {
+    const dc = this.state.daycare;
+    if (!dc?.droppedOff || dc.pickedUp || !dc.objectives) return;
+    const w = dc.objectives.find((o) => o.id === wishId && !o.done);
+    if (!w) return;
+    w.done = true;
+    this.spatialAudio.playChime([659.25, 783.99, 1046.5], 0.055);
+    this.hud.toast(`✅ Daycare Wish Complete: ${w.label}! (+15c & +1 ⭐ Rep at Pickup!)`);
   }
 
   _syncSanctuaryEntities() {
@@ -512,32 +568,38 @@ class PawsteadGame {
             this.villagerManager.dismissDaycareVisitor();
             this._syncSanctuaryEntities();
             this.spatialAudio.playChime([523.25, 659.25, 783.99], 0.06);
+            const wishList = (dc.objectives || []).map((w) => w.label).join(' · ');
             this.hud.toast(
-              `🥐 ${dc.dog.name} joined the yard for Daycare! Prep a meal at the Meal Bench (pickup at 16:30 for +${dc.payout}c).`
+              `🥐 ${dc.dog.name} joined for Daycare! Wishes: ${wishList} (+15c & +1 ⭐ each at Pickup!).`
             );
             if (this.state.day === 1 && this.state.day1Beat <= 1) {
-              this.state.day1Beat = 1;
+              this.state.day1Beat = 2;
               this.cameraRig.playCameraBeat(LANDMARKS.mealBench, 1.9);
             }
             SaveSystem.save(this.state);
           }
         };
       } else if (!dc.pickedUp) {
+        const doneWishes = (dc.objectives || []).filter((w) => w.done).length;
+        const estBonus = doneWishes * 15;
         return {
-          label: `Hand Over ${dc.dog.name} to ${dc.villagerName} (+${dc.payout}c)`,
-          shortLabel: 'Collect',
+          label: `Hand Over ${dc.dog.name} to ${dc.villagerName} (+${dc.payout + estBonus}c${doneWishes ? `, +${doneWishes} ⭐` : ''})`,
+          shortLabel: 'Pickup',
           action: () => {
-            dc.pickedUp = true;
-            const bonus = dc.dog.hunger >= 75 ? 10 : 0;
-            const total = dc.payout + bonus;
-            this.state.coins += total;
-            this.state.todayLedger.daycareCoins += total;
+            const { total, wishCount } = this._payoutDaycare(false);
             this.villagerManager.dismissDaycareVisitor();
             this._syncSanctuaryEntities();
             this.spatialAudio.playChime([523.25, 659.25, 783.99, 1046.5], 0.065);
+            this.feedbackFX.spawnBurst(p, 0xFFCF70, 14, 2.2);
             this.hud.toast(
-              `🪙 ${dc.villagerName} picked up ${dc.dog.name}! Earned +${total} Coins${bonus ? ' (includes +10c well-fed tip!)' : ''}.`
+              `🪙 ${dc.villagerName} picked up ${dc.dog.name}! Earned +${total}c${wishCount ? ` & +${wishCount} ⭐ Rep (${wishCount} Wishes!)` : ''}!`
             );
+            if (this.state.day === 1) {
+              this.hud.toast(
+                '🎉 Day 1 Complete! Rest at your Cabin Porch — tomorrow the whole valley & Willowbrook Village are yours to run freely!'
+              );
+              this.cameraRig.playCameraBeat(LANDMARKS.cabinDoor, 2.0);
+            }
             SaveSystem.save(this.state);
           }
         };
@@ -567,6 +629,7 @@ class PawsteadGame {
           if (hasRoom) {
             this.state.sanctuaryDogs.push(rv.dogData);
             this.state.todayLedger.dogsRescued += 1;
+            this.state.lastRescueDay = this.state.day;
             this.villagerManager.dismissRescueDropoff();
             this._syncSanctuaryEntities();
             this.dogAI.gatherSanctuaryDogsForMorning(this.state.yardExpanded);
@@ -589,7 +652,11 @@ class PawsteadGame {
               preTrust: 60
             });
             this.villagerManager.dismissRescueDropoff();
-            this.strayManager.populateForDay(this.state.day, this.state.markedDens);
+            this.strayManager.populateForDay(
+              this.state.day,
+              this.state.markedDens,
+              this.state.lastRescueDay || 0
+            );
             this.hud.toast(
               `🐾 Kennels full — ${rv.villager.name.split(' ')[0]} tucked ${rv.dogData.name} into a cozy Marked Den nearby (60% Pre-Trust)!`
             );
@@ -628,10 +695,60 @@ class PawsteadGame {
     }
     if (dist2D(p.x, p.z, LANDMARKS.mealBench.x, LANDMARKS.mealBench.z) < 4.2) {
       return {
-        label: 'Meal Prep Bench — Bowl Balance',
-        shortLabel: 'Meal',
+        label: 'Cozy Dog Kitchen — Sneaky-Snout Meal',
+        shortLabel: 'Kitchen',
         action: () => this._startBowlBalanceFlow()
       };
+    }
+    // 5a. Starter Interactive Cozy Nap Blanket in Yard!
+    if (dist2D(p.x, p.z, LANDMARKS.napBlanket.x, LANDMARKS.napBlanket.z) < 3.4) {
+      const used = this._propUsedToday.has('nap_blanket');
+      return {
+        label: used
+          ? 'Cozy Nap Blanket (Already Napped Today)'
+          : 'Cozy Nap Blanket — Sunlit Pack Nap (+1 Focus & Wellness!)',
+        shortLabel: 'Nap',
+        action: () => this._useNapBlanket()
+      };
+    }
+    // 5b. EVERY Placed Yard Upgrade is Interactable!
+    const nearProp = this.buildingFactory.getClosestInteractableProp(p, 4.0);
+    if (nearProp) {
+      if (nearProp.type === 'agility_ramp') {
+        return {
+          label: 'Wooden Agility Ramp — Play Agility Sprint!',
+          shortLabel: 'Agility',
+          action: () => this._startAgilityRampFlow(nearProp)
+        };
+      }
+      if (nearProp.type === 'rainwater_fountain') {
+        return {
+          label: 'Stone Splash Fountain — Host Splash Play Party!',
+          shortLabel: 'Splash!',
+          action: () => this._useSplashFountain(nearProp)
+        };
+      }
+      if (nearProp.type === 'gravity_feeder') {
+        return {
+          label: 'Gravity Feeder — Ring Dinner Bell for Pack!',
+          shortLabel: 'Bell 🔔',
+          action: () => this._useDinnerBell(nearProp)
+        };
+      }
+      if (nearProp.type === 'string_lights') {
+        return {
+          label: 'Lantern String Lights — Firefly Dance Party!',
+          shortLabel: 'Dance ✨',
+          action: () => this._useStringLights(nearProp)
+        };
+      }
+      if (nearProp.type === 'sandbox_pit') {
+        return {
+          label: 'Treasure Digging Sandbox — Dig for Buried Trinkets!',
+          shortLabel: 'Dig 💎',
+          action: () => this._useSandboxDig(nearProp)
+        };
+      }
     }
     if (dist2D(p.x, p.z, LANDMARKS.trainingLawn.x, LANDMARKS.trainingLawn.z) < 4.2) {
       return {
@@ -653,7 +770,8 @@ class PawsteadGame {
                 homemadeBiscuits: 'Homemade Biscuits',
                 oatWash: 'Soothing Oat Wash',
                 chamomileChews: 'Calming Chamomile Chews',
-                chewToys: 'Carved Chew Toy'
+                chewToys: 'Carved Chew Toy',
+                bouquets: 'Wildflower Bouquet'
               };
               this.hud.toast(`✨ Crafted ${r.qty} ${names[r.output] || r.output}!`);
             },
@@ -759,7 +877,46 @@ class PawsteadGame {
       };
     }
 
-    // 7. Persistent Adopted Dog & Villager strolling Willowbrook Village!
+    // 7. Lively Resident Town & Valley NPCs with Cartoon Speech Bubbles & Favors!
+    const townNpc = this.villagerManager.getClosestTownNPC(p, 4.2);
+    if (townNpc) {
+      return {
+        label: `Chat with ${townNpc.spec.name}`,
+        shortLabel: 'Chat 💬',
+        action: () => {
+          this.spatialAudio.playPop(540);
+          this.shopModal.openNPCDialogue(townNpc, this.state, (npc) => {
+            const comm = npc.spec.commission;
+            if ((this.state.inventory[comm.reqItem] || 0) < comm.reqQty) return;
+            this.state.inventory[comm.reqItem] -= comm.reqQty;
+            this.state.coins += comm.reward;
+            this.state.reputation += 1;
+            this.state.todayLedger.questCoins += comm.reward;
+            this.state.npcCommissionsDone = this.state.npcCommissionsDone || [];
+            this.state.npcCommissionsDone.push(npc.spec.id);
+            this.spatialAudio.playChime([523.25, 659.25, 783.99, 1046.5], 0.06);
+            this.feedbackFX.spawnBurst(npc.mesh.group.position, 0xFFCF70, 12, 2.0);
+            this.feedbackFX.spawnPopup(
+              npc.mesh.group.position,
+              `+${comm.reward} 🪙 +1 ⭐`,
+              '#26562B'
+            );
+            this.hud.toast(
+              `${npc.spec.icon} ${npc.spec.name}: "Thank you so much!" (+${comm.reward} Coins, +1 ⭐ Rep)`
+            );
+            const unlocked = unlockMentorTraitsForReputation(this.state, this.gameData);
+            unlocked.forEach((tr) =>
+              this.hud.toast(`🌟 ${this.state.mentorDog.name} unlocked Mentor Trait: ${tr.label}!`)
+            );
+            const grants = this.economy.checkMayorGrants(this.state);
+            grants.forEach((g) => this.hud.toast(g));
+            SaveSystem.save(this.state);
+          });
+        }
+      };
+    }
+
+    // 7b. Persistent Adopted Dog & Villager strolling Willowbrook Village!
     const walker = this.villagerManager.getClosestTownWalker(p, 4.0);
     if (walker) {
       return {
@@ -799,16 +956,23 @@ class PawsteadGame {
             this.feedbackFX.spawnPopup(forage.worldPos, `${forage.meta.icon} +1`);
             this.hud.toast(`Collected ${forage.meta.icon} +1 ${forage.meta.label}!`);
 
-            // Exciting Foraging Loop: 35% chance to rustle a timid scared stray hiding nearby!
+            // Sparing small-town foraging surprise: ONLY Day 2+, zero active wild strays, & 2-day breathing room since last rescue!
             const outsideSanctuary = !this.fetchBall.isInsideSanctuary(p, this.state.yardExpanded);
-            if (outsideSanctuary && Math.random() < 0.35) {
+            const daysSinceRescue = this.state.day - (this.state.lastRescueDay || 0);
+            if (
+              outsideSanctuary &&
+              this.state.day >= 2 &&
+              daysSinceRescue >= 2 &&
+              this.strayManager.activeStrays.length === 0 &&
+              Math.random() < 0.22
+            ) {
               const found = this.strayManager.spawnForageSurpriseStray(
                 forage.worldPos,
                 this.collisionGrid
               );
               if (found) {
                 this.hud.toast(
-                  `🌿 Bush Rustle! A scared stray (${found.dogData.name}) was hiding near the ${forage.meta.label}! Sneak closer to rescue!`,
+                  `🌿 Bush Rustle! A shy stray (${found.dogData.name}) was hiding near the ${forage.meta.label}! Sneak closer to rescue!`,
                   'warn'
                 );
               }
@@ -879,6 +1043,7 @@ class PawsteadGame {
           dog.trust = Math.min(100, (dog.trust || 50) + 12);
           dog.enrichment = Math.min(100, (dog.enrichment || 50) + 10);
           this.dogAI.petDog(dog.id);
+          if (dog.isDaycare) this._completeDaycareWish('belly');
           this._syncSanctuaryEntities();
         }
         SaveSystem.save(this.state);
@@ -909,6 +1074,7 @@ class PawsteadGame {
         const dog = dogEnt.dog;
         dog.enrichment = Math.min(100, (dog.enrichment || 50) + 22);
         dog.trust = Math.min(100, (dog.trust || 50) + 14);
+        if (dog.isDaycare) this._completeDaycareWish('play');
         this._syncSanctuaryEntities();
       }
       SaveSystem.save(this.state);
@@ -944,6 +1110,179 @@ class PawsteadGame {
       }
       SaveSystem.save(this.state);
     });
+  }
+
+  _useNapBlanket() {
+    if (this._propUsedToday.has('nap_blanket')) {
+      this.hud.toast('💤 Everyone already enjoyed a sunny nap on the blanket today!');
+      return;
+    }
+    this._markPropUsedToday('nap_blanket');
+    const nb = LANDMARKS.napBlanket;
+    const targets = [...this.state.sanctuaryDogs];
+    if (this.state.daycare?.droppedOff && !this.state.daycare.pickedUp && this.state.daycare.dog) {
+      targets.push(this.state.daycare.dog);
+    }
+    for (const d of targets) {
+      d.trust = Math.min(100, (d.trust || 50) + 10);
+      d.enrichment = Math.min(100, (d.enrichment || 50) + 15);
+      if (!d.isDaycare) d.dailyFocus = (d.dailyFocus || 1) + 1;
+    }
+    this.spatialAudio.playChime([392.0, 493.88, 587.33], 0.08);
+    this.feedbackFX.spawnBurst(new THREE.Vector3(nb.x, getTerrainHeight(nb.x, nb.z) + 0.4, nb.z), 0xFFE394, 10, 1.8);
+    this.feedbackFX.spawnPopup(new THREE.Vector3(nb.x, getTerrainHeight(nb.x, nb.z) + 1.0, nb.z), '💤 Cozy Nap! +1 Focus', '#5E3B1E');
+    this.hud.toast('☀️ Cozy sunlit pack nap on the blanket! (+15% Fun, +10% Trust & +1 Daily Focus!)');
+    this._syncSanctuaryEntities();
+    SaveSystem.save(this.state);
+  }
+
+  _startAgilityRampFlow(prop) {
+    const allDogs = [...this.state.sanctuaryDogs];
+    if (this.state.daycare?.droppedOff && !this.state.daycare.pickedUp && this.state.daycare.dog) {
+      allDogs.push(this.state.daycare.dog);
+    }
+    const runWith = (dog) => {
+      const dogEnt = dog ? this.dogAI.sanctuaryEntities.get(dog.id) : null;
+      const isMentor = !dogEnt;
+      const mg = new AgilityRunMiniGame({
+        cameraRig: this.cameraRig,
+        spatialAudio: this.spatialAudio,
+        feedbackFX: this.feedbackFX,
+        dogAI: this.dogAI,
+        dogEnt,
+        isMentor,
+        dogName: isMentor ? this.state.mentorDog.name : dog.name,
+        breedId: isMentor ? this.state.mentorDog.breed : dog.breedId,
+        rampPos: { x: prop.x, z: prop.z, rotY: prop.rotY || 0 }
+      });
+      this.miniGameHost.start(mg, (res) => {
+        if (!res?.completed) return;
+        if (dog) {
+          dog.enrichment = Math.min(100, (dog.enrichment || 50) + (res.perfect ? 28 : 20));
+          dog.trust = Math.min(100, (dog.trust || 50) + (res.perfect ? 16 : 10));
+          if (dog.isDaycare) this._completeDaycareWish('play');
+          this._syncSanctuaryEntities();
+        }
+        this.hud.toast(
+          `🏃 ${isMentor ? this.state.mentorDog.name : dog.name} crushed the Agility Ramp (${res.hits}/3 jumps)!`
+        );
+        SaveSystem.save(this.state);
+      });
+    };
+    if (allDogs.length === 0) runWith(null);
+    else if (allDogs.length === 1) runWith(allDogs[0]);
+    else {
+      this.shopModal.openDogPicker(
+        '🏃 Agility Ramp Sprint!',
+        'Choose which pup runs the Wooden Agility Ramp!',
+        allDogs,
+        this.gameData,
+        runWith
+      );
+    }
+  }
+
+  _useSplashFountain(prop) {
+    const pos = new THREE.Vector3(prop.x, getTerrainHeight(prop.x, prop.z) + 0.8, prop.z);
+    const targets = [...this.state.sanctuaryDogs];
+    if (this.state.daycare?.droppedOff && !this.state.daycare.pickedUp && this.state.daycare.dog) {
+      targets.push(this.state.daycare.dog);
+    }
+    this.spatialAudio.playPlayfulYip();
+    this.spatialAudio.playSplash();
+    this.feedbackFX.spawnBurst(pos, 0x89D4F5, 16, 2.6);
+    this.feedbackFX.spawnPopup(pos, '💦 Splash Party!', '#1D6B94');
+    for (const d of targets) {
+      d.enrichment = Math.min(100, (d.enrichment || 50) + 20);
+      d.hygiene = Math.min(100, (d.hygiene || 50) + 25);
+      d.trust = Math.min(100, (d.trust || 50) + 10);
+      if (d.isDaycare) this._completeDaycareWish('play');
+    }
+    this.hud.toast('💦 Splash Play Party! Your pups cooled off (+20% Fun, +25% Hygiene, +10% Trust)!');
+    this._syncSanctuaryEntities();
+    SaveSystem.save(this.state);
+  }
+
+  _useDinnerBell(prop) {
+    const pos = new THREE.Vector3(prop.x, getTerrainHeight(prop.x, prop.z) + 1.0, prop.z);
+    const targets = [...this.state.sanctuaryDogs];
+    if (this.state.daycare?.droppedOff && !this.state.daycare.pickedUp && this.state.daycare.dog) {
+      targets.push(this.state.daycare.dog);
+    }
+    this.spatialAudio.playDinnerBell();
+    this.feedbackFX.spawnBurst(pos, 0xFFCF70, 14, 2.2);
+    this.feedbackFX.spawnPopup(pos, '🔔 Dinner Time!', '#5E3B1E');
+    for (const d of targets) {
+      d.hunger = 100;
+      d.fedToday = true;
+      d.trust = Math.min(100, (d.trust || 50) + 8);
+      if (d.isDaycare) this._completeDaycareWish('meal');
+    }
+    this.hud.toast(
+      `🔔 Ding-ding! The whole pack trotted over for Dinner Bell kibble (+100% Hunger, +8% Trust)!`
+    );
+    this._syncSanctuaryEntities();
+    SaveSystem.save(this.state);
+  }
+
+  _useStringLights(prop) {
+    const pos = new THREE.Vector3(prop.x, getTerrainHeight(prop.x, prop.z) + 2.4, prop.z);
+    this.spatialAudio.playChime([523.25, 659.25, 783.99, 1046.5], 0.06);
+    this.feedbackFX.spawnBurst(pos, 0xFFE382, 18, 2.8);
+    const firstToday = !this._propUsedToday.has(prop.id);
+    this._markPropUsedToday(prop.id);
+    const targets = [...this.state.sanctuaryDogs];
+    if (this.state.daycare?.droppedOff && !this.state.daycare.pickedUp && this.state.daycare.dog) {
+      targets.push(this.state.daycare.dog);
+    }
+    for (const d of targets) {
+      d.trust = Math.min(100, (d.trust || 50) + (firstToday ? 12 : 4));
+      d.enrichment = Math.min(100, (d.enrichment || 50) + 12);
+    }
+    if (firstToday) {
+      this.state.coins += 10;
+      this.state.todayLedger.donationCoins += 10;
+      this.feedbackFX.spawnPopup(pos, '✨ Firefly Dance! +10 🪙', '#5E3B1E');
+      this.hud.toast('✨ Lantern Firefly Dance! Neighbors loved the glow (+12% Trust & +10 Coins)!');
+    } else {
+      this.hud.toast('✨ The glowing lanterns twinkled over the yard!');
+    }
+    this._syncSanctuaryEntities();
+    SaveSystem.save(this.state);
+  }
+
+  _useSandboxDig(prop) {
+    const pos = new THREE.Vector3(prop.x, getTerrainHeight(prop.x, prop.z) + 0.5, prop.z);
+    if (this._propUsedToday.has(prop.id)) {
+      this.spatialAudio.playPlayfulYip();
+      this.feedbackFX.spawnBurst(pos, 0xE2C482, 10, 1.8);
+      this.hud.toast('🏖️ Your pups kicked up warm sand — fresh buried treasure appears tomorrow!');
+      return;
+    }
+    this._markPropUsedToday(prop.id);
+    this.spatialAudio.playPlayfulYip();
+    this.spatialAudio.playChime([587.33, 783.99, 1046.5], 0.06);
+    this.feedbackFX.spawnBurst(pos, 0xFFDF78, 16, 2.4);
+
+    if (Math.random() < 0.72) {
+      this.state.inventory.shinyTrinkets = (this.state.inventory.shinyTrinkets || 0) + 1;
+      this.feedbackFX.spawnPopup(pos, '💎 Found Shiny Trinket!', '#235370');
+      this.hud.toast('🏖️ Treasure Dig! Your pups unearthed a 💎 Shiny Trinket (sell at Village Stall for 25c!)');
+    } else {
+      this.state.coins += 18;
+      this.state.todayLedger.donationCoins += 18;
+      this.feedbackFX.spawnPopup(pos, '🪙 Buried Stash +18c!', '#5E3B1E');
+      this.hud.toast('🏖️ Treasure Dig! Your pups dug up a buried coin pouch (+18 Coins)!');
+    }
+    for (const d of this.state.sanctuaryDogs) {
+      d.enrichment = Math.min(100, (d.enrichment || 50) + 18);
+    }
+    if (this.state.daycare?.droppedOff && !this.state.daycare.pickedUp && this.state.daycare.dog) {
+      this.state.daycare.dog.enrichment = Math.min(100, (this.state.daycare.dog.enrichment || 50) + 18);
+      this._completeDaycareWish('play');
+    }
+    this._syncSanctuaryEntities();
+    SaveSystem.save(this.state);
   }
 
   _openMentorCareSubmenu() {
@@ -1017,6 +1356,7 @@ class PawsteadGame {
           if (res.perfect && !dog.isDaycare) {
             dog.dailyFocus = (dog.dailyFocus || 1) + 1;
           }
+          if (dog.isDaycare) this._completeDaycareWish('play');
           this._syncSanctuaryEntities();
           this.hud.toast(
             `🧩 ${dog.name} loved the Snuffle Mat! (+${funGain}% Fun, +${trustGain}% Trust${res.perfect && !dog.isDaycare ? ', +1 Mentor Focus!' : ''})`
@@ -1029,6 +1369,7 @@ class PawsteadGame {
         this.state.inventory.chewToys--;
         dog.enrichment = Math.min(100, (dog.enrichment || 50) + 32);
         dog.trust = Math.min(100, dog.trust + 12);
+        if (dog.isDaycare) this._completeDaycareWish('play');
         this.dogAI.petDog(dog.id);
         this.spatialAudio.playChime([523.25, 659.25, 783.99], 0.06);
         this.feedbackFX.spawnBurst(dogEnt.rig.rootGroup.position, 0xFFCF70, 10, 2.0);
@@ -1129,10 +1470,24 @@ class PawsteadGame {
             ? `✨ ${dog.name} is Sparkling Clean! (+18% Trust, +15% Wellness)`
             : `🫧 ${dog.name} is clean and fluffy! (+10% Trust)`
         );
-        if (this.state.day === 1 && this.state.day1Beat === 3) {
-          this.state.day1Beat = 4;
-          // Smooth camera glide to the sparkling Training Lawn!
-          this.cameraRig.playCameraBeat(LANDMARKS.trainingLawn, 1.9);
+        if (this.state.day === 1 && this.state.day1Beat === 4) {
+          this.state.day1Beat = 5;
+          // Streamlined Day 1 Finale: advance gently to golden-hour Pickup & summon Barnaby if Pip was welcomed!
+          this.state.timeOfDay = Math.max(this.state.timeOfDay, 16.75 * 60);
+          if (this.state.daycare?.droppedOff && !this.state.daycare.pickedUp) {
+            this.villagerManager.respawnDaycarePickupVisitor(this.state);
+            this.hud.toast(
+              `🥐 Barnaby is back at the Gate to pick up ${this.state.daycare.dog.name}! Collect your Daycare pay & tips!`
+            );
+            if (this.villagerManager.daycareVisitor) {
+              this.cameraRig.playCameraBeat(this.villagerManager.daycareVisitor.pos, 2.0);
+            }
+          } else {
+            this.hud.toast(
+              '🎉 Great job! Rest at your Cabin Porch to wrap up Day 1 — tomorrow the whole valley opens up!'
+            );
+            this.cameraRig.playCameraBeat(LANDMARKS.cabinDoor, 2.0);
+          }
         }
         SaveSystem.save(this.state);
       });
@@ -1227,18 +1582,26 @@ class PawsteadGame {
           if (res.toppers.includes('homemadeBiscuits')) {
             trustBoost += pers?.preferredTopper === 'homemadeBiscuits' ? 22 : 15;
           }
-          d.trust = Math.min(100, d.trust + trustBoost);
+          const patienceBonus = Math.min(12, (res.goodWaits || 0) * 4);
+          d.trust = Math.min(100, d.trust + trustBoost + patienceBonus);
+          if (d.isDaycare) this._completeDaycareWish('meal');
         }
 
         this._syncSanctuaryEntities();
         const extraMsg = res.toppers.includes('berries') ? ' (+1 Mentor Focus!)' : '';
+        const waitMsg = res.goodWaits ? ` (+${Math.min(12, res.goodWaits * 4)}% Patience Trust!)` : '';
         this.hud.toast(
           isBatchMode
-            ? `⚖️ Pack Batch Meal served to all ${targets.length} dogs!${extraMsg}`
-            : `⚖️ Served ${dog.name}!${res.balancedPour ? ' Balanced Pour!' : ''}${extraMsg}`
+            ? `🍲 Pack Batch Meal served to all ${targets.length} dogs!${waitMsg}${extraMsg}`
+            : `🍲 Served ${dog.name}!${waitMsg}${extraMsg}`
         );
-        if (this.state.day === 1 && this.state.day1Beat === 1) {
-          this.state.day1Beat = 2;
+        if (this.state.day === 1 && this.state.day1Beat === 2) {
+          this.state.day1Beat = 3;
+          const s1 = this.strayManager.activeStrays[0];
+          this.hud.toast(
+            `🐾 ${this.state.mentorDog.name} caught a scent north! Follow the glowing golden trail out your Gate!`
+          );
+          if (s1) this.cameraRig.playCameraBeat(s1.worldPos, 2.0);
         }
         SaveSystem.save(this.state);
       });
@@ -1323,9 +1686,6 @@ class PawsteadGame {
             );
           }
 
-          if (this.state.day === 1 && this.state.day1Beat === 4) {
-            this.state.day1Beat = 5;
-          }
           this._syncSanctuaryEntities();
           SaveSystem.save(this.state);
         });
@@ -1422,11 +1782,9 @@ class PawsteadGame {
       }
     }
 
-    // Auto-complete daycare pickup payout if player forgot before curfew
+    // Auto-complete daycare pickup payout (including completed Wish tips & Reputation!) if player sleeps before pickup
     if (this.state.daycare?.droppedOff && !this.state.daycare.pickedUp) {
-      this.state.daycare.pickedUp = true;
-      this.state.coins += this.state.daycare.payout;
-      this.state.todayLedger.daycareCoins += this.state.daycare.payout;
+      this._payoutDaycare(true);
     }
 
     SaveSystem.save(this.state);
@@ -1438,10 +1796,15 @@ class PawsteadGame {
       this.dogAI.mentorPos.set(startPos.x + 2, getTerrainHeight(startPos.x + 2, startPos.z + 1), startPos.z + 1);
 
       const events = this.economy.prepareNewDay(this.state);
-      this._populateWorldForDay();
+      this._populateWorldForDay(true);
       // Always place all sanctuary dogs cleanly on the sunlit central yard every morning!
       this.dogAI.gatherSanctuaryDogsForMorning(this.state.yardExpanded);
       events.forEach((e) => this.hud.toast(e));
+      if (this.state.day === 2) {
+        this.hud.toast(
+          '🌞 Day 2 Free Roam! Visit Willowbrook Village (East) for NPC favors & builds, or explore the Gazebo (SE), Campfire (N) & Waterfall (NW)!'
+        );
+      }
       this.spatialAudio.playChime([523.25, 659.25, 783.99], 0.07);
       SaveSystem.save(this.state);
     });
@@ -1471,15 +1834,19 @@ class PawsteadGame {
       this.onboardingTour.active;
     const frozenPlayer = pausedClock;
 
-    // 1. Time & Dynamic Day/Night Lighting
+    // 1. Time & Dynamic Day/Night Lighting (Streamlined Day 1 gently holds at 15:30 until walkthrough finishes!)
     const timeRes = this.dayNight.update(
       dt,
       this.state.timeOfDay,
       pausedClock,
       this.player.position
     );
-    this.state.timeOfDay = timeRes.timeOfDay;
-    if (timeRes.reachedCurfew && !this._curfewTriggered && !pausedClock) {
+    if (this.state.day === 1 && this.state.day1Beat < 5) {
+      this.state.timeOfDay = Math.min(timeRes.timeOfDay, 15.5 * 60);
+    } else {
+      this.state.timeOfDay = timeRes.timeOfDay;
+    }
+    if (timeRes.reachedCurfew && !this._curfewTriggered && !pausedClock && !(this.state.day === 1 && this.state.day1Beat < 5)) {
       this._curfewTriggered = true;
       this.hud.toast('🌙 21:00 — Cozy evening curfew! Wrapping up the day...');
       this._endDayAndShowLedger();
@@ -1503,13 +1870,14 @@ class PawsteadGame {
       if (dogData) {
         this.state.sanctuaryDogs.push(dogData);
         this.state.todayLedger.dogsRescued += 1;
+        this.state.lastRescueDay = this.state.day;
         this._syncSanctuaryEntities();
         this.spatialAudio.playChime([523.25, 659.25, 783.99, 1046.5], 0.065);
         this.hud.toast(
           `🏡 Welcome home, ${dogData.name}! Give them a warm bath at the Wash Tub.`
         );
-        if (this.state.day === 1 && this.state.day1Beat < 3) {
-          this.state.day1Beat = 3;
+        if (this.state.day === 1 && this.state.day1Beat === 3) {
+          this.state.day1Beat = 4;
           // Smooth camera glide to the bubbling Wash Tub!
           this.cameraRig.playCameraBeat(LANDMARKS.washTub, 2.0);
         }
@@ -1549,7 +1917,8 @@ class PawsteadGame {
       this.state,
       this.economy,
       this.strayManager,
-      (msg, kind) => this.hud.toast(msg, kind)
+      (msg, kind) => this.hud.toast(msg, kind),
+      this.player.position
     );
     if (!hadDropoff && this.villagerManager.rescueDropoffVisitor) {
       this.cameraRig.playCameraBeat(this.villagerManager.rescueDropoffVisitor.pos, 2.0);
@@ -1585,6 +1954,7 @@ class PawsteadGame {
         if (res.packBond) {
           dog.trust = Math.min(100, dog.trust + 10);
         }
+        if (dog.isDaycare) this._completeDaycareWish('play');
         const trickTag =
           res.hitFence && res.hitRamp
             ? '3× Fence + Ramp Bank-Shot!'

@@ -340,7 +340,7 @@ export class DogAIManager {
         continue;
       }
 
-      this._updateYardDog(dt, ent, fetchBall);
+      this._updateYardDog(dt, ent, fetchBall, playerPos, inMiniGame);
     }
 
     // 3. Update Leashed Rescue Dog
@@ -548,12 +548,21 @@ export class DogAIManager {
     });
   }
 
-  _updateYardDog(dt, ent, fetchBall) {
+  _updateYardDog(dt, ent, fetchBall, playerPos, inMiniGame) {
     const pos = ent.rig.rootGroup.position;
     let target = ent.waypoint;
     let spd = 0;
     let pose = 'idle';
 
+    if (this._globalVoiceCd > 0) this._globalVoiceCd -= dt;
+    if (ent.voiceCooldown > 0) ent.voiceCooldown -= dt;
+    const wasExpressing = ent.expressTimer > 0;
+    if (ent.expressTimer > 0) ent.expressTimer -= dt;
+    if (wasExpressing && ent.expressTimer <= 0) {
+      this._updateDogStatusLabel(ent, ent.dog);
+    }
+
+    // Fetch Ball ALWAYS takes top priority over idle vocalization!
     if (fetchBall && fetchBall.active) {
       const dx = fetchBall.pos.x - pos.x;
       const dz = fetchBall.pos.z - pos.z;
@@ -569,6 +578,51 @@ export class DogAIManager {
         ent.yaw = lerpYaw(ent.yaw, Math.atan2(dx, dz), Math.min(1, dt * 10));
         ent.rig.rootGroup.rotation.y = ent.yaw;
         updateDogRigAnimation(ent.rig, dt, { speed: spd, pose: 'trot', mood: 0.95 });
+        return;
+      }
+    }
+
+    // Expressive Dog Voices & Body Language when you walk nearby!
+    if (!inMiniGame && playerPos) {
+      const distP = dist2D(pos.x, pos.z, playerPos.x, playerPos.z);
+      if (
+        distP < 6.8 &&
+        (!ent.voiceCooldown || ent.voiceCooldown <= 0) &&
+        (!this._globalVoiceCd || this._globalVoiceCd <= 0)
+      ) {
+        if (ent.dog.hunger < 60) {
+          ent.voiceCooldown = 9.5;
+          this._globalVoiceCd = 2.2;
+          ent.expressTimer = 2.6;
+          ent.expressPose = 'sit';
+          ent.rig.setStatusLabel('🥺🥣', 'rgba(255, 240, 200, 0.96)');
+          this.spatialAudio?.playHungryWhine();
+        } else if (!ent.dog.isDaycare && ent.dog.hygiene < 60) {
+          ent.voiceCooldown = 10.5;
+          this._globalVoiceCd = 2.2;
+          ent.expressTimer = 2.2;
+          ent.expressPose = 'shake_telegraph';
+          ent.rig.setStatusLabel('🫧!', 'rgba(241, 224, 198, 0.96)');
+          this.spatialAudio?.playMuddySigh();
+        } else if ((ent.dog.enrichment || 60) < 62) {
+          ent.voiceCooldown = 10.0;
+          this._globalVoiceCd = 2.2;
+          ent.expressTimer = 2.4;
+          ent.expressPose = 'play_bow';
+          ent.rig.setStatusLabel('🎾!', 'rgba(232, 247, 220, 0.96)');
+          this.spatialAudio?.playPlayfulYip();
+        }
+      }
+
+      if (ent.expressTimer > 0 && distP < 8.5) {
+        const faceYaw = Math.atan2(playerPos.x - pos.x, playerPos.z - pos.z);
+        ent.yaw = lerpYaw(ent.yaw, faceYaw, Math.min(1, dt * 8));
+        ent.rig.rootGroup.rotation.y = ent.yaw;
+        updateDogRigAnimation(ent.rig, dt, {
+          speed: 0,
+          pose: ent.expressPose || 'curious',
+          mood: Math.max(0.3, (ent.dog.trust || 60) / 100)
+        });
         return;
       }
     }

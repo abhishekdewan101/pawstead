@@ -25,7 +25,9 @@
       "homemadeBiscuits": 0,
       "oatWash": 0,
       "chamomileChews": 0,
-      "chewToys": 0
+      "chewToys": 0,
+      "bouquets": 0,
+      "shinyTrinkets": 0
     },
     "mentorDog": {
       "defaultName": "Milo",
@@ -461,6 +463,14 @@
         "maxCount": 1
       },
       {
+        "id": "sandbox_pit",
+        "name": "Treasure Digging Sandbox",
+        "costCoins": 75,
+        "costTimber": 4,
+        "charmAdd": 2,
+        "maxCount": 1
+      },
+      {
         "id": "deluxe_wash_tub",
         "name": "Warm-Water Wash Tub",
         "costCoins": 120,
@@ -544,6 +554,17 @@
           "pinecones": 1
         },
         "stallSellPrice": 32
+      },
+      {
+        "id": "craft_bouquet",
+        "output": "bouquets",
+        "qty": 1,
+        "ingredients": {
+          "chamomile": 1,
+          "berries": 1,
+          "herbs": 1
+        },
+        "stallSellPrice": 38
       }
     ]
   },
@@ -724,6 +745,24 @@
         "type": "pinecones",
         "x": 36,
         "z": 56,
+        "count": 3
+      },
+      {
+        "type": "chamomile",
+        "x": 62,
+        "z": -58,
+        "count": 3
+      },
+      {
+        "type": "pinecones",
+        "x": 16,
+        "z": 66,
+        "count": 3
+      },
+      {
+        "type": "herbs",
+        "x": -62,
+        "z": 53,
         "count": 3
       }
     ]

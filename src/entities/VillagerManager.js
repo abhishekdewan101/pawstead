@@ -37,18 +37,18 @@ function createVillagerMesh(villagerCfg) {
   legR.position.x = 0.18;
   g.add(legL, legR);
 
-  // Floating Name/Role Canvas Sprite
+  // Floating Cartoon Speech Bubble Canvas Sprite (with comic tail!)
   const canvas = document.createElement('canvas');
-  canvas.width = 240;
-  canvas.height = 68;
+  canvas.width = 300;
+  canvas.height = 84;
   const ctx = canvas.getContext('2d');
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(
     new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false })
   );
-  sprite.scale.set(2.8, 0.8, 1);
-  sprite.position.y = 3.1;
+  sprite.scale.set(3.4, 0.96, 1);
+  sprite.position.y = 3.22;
   sprite.renderOrder = 21;
   g.add(sprite);
 
@@ -58,18 +58,30 @@ function createVillagerMesh(villagerCfg) {
       sprite.visible = false;
       return;
     }
-    ctx.fillStyle = 'rgba(250, 246, 236, 0.94)';
+    ctx.fillStyle = 'rgba(255, 253, 246, 0.96)';
     ctx.strokeStyle = '#5E3B1E';
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.roundRect(8, 8, canvas.width - 16, canvas.height - 16, 22);
+    ctx.roundRect(10, 8, canvas.width - 20, canvas.height - 26, 22);
     ctx.fill();
     ctx.stroke();
+    // Little cartoon speech bubble tail pointing down at NPC!
+    ctx.beginPath();
+    ctx.moveTo(canvas.width / 2 - 10, canvas.height - 20);
+    ctx.lineTo(canvas.width / 2, canvas.height - 6);
+    ctx.lineTo(canvas.width / 2 + 10, canvas.height - 20);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Mask stroke inside bubble join
+    ctx.fillStyle = 'rgba(255, 253, 246, 0.98)';
+    ctx.fillRect(canvas.width / 2 - 11, canvas.height - 24, 22, 6);
+
     ctx.fillStyle = '#382414';
-    ctx.font = 'bold 21px sans-serif';
+    ctx.font = 'bold 20px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 1);
+    ctx.fillText(text, canvas.width / 2, (canvas.height - 16) / 2 + 2, canvas.width - 36);
     tex.needsUpdate = true;
     sprite.visible = true;
   };
@@ -77,6 +89,93 @@ function createVillagerMesh(villagerCfg) {
 
   return { group: g, legL, legR, setLabel, phase: Math.random() * 6 };
 }
+
+const TOWN_RESIDENT_SPECS = [
+  {
+    id: 'barnaby_baker',
+    name: 'Barnaby the Baker',
+    icon: '🥐',
+    coatColor: '#D97B4A',
+    collarColor: '#FAF6EC',
+    homeMap: [51, -15],
+    patrolRadius: 1.5,
+    bubbles: ['🥐 Fresh warm scones!', '🐕 Pip loves your yard!', '🫐 Need Wild Berries!'],
+    dialogue:
+      "Morning neighbor! The bakery oven's piping hot. Want to earn some extra coins? Bring me a handful of Wild Berries for my famous berry scones!",
+    tip: 'Tip: Completing all Daycare Wishes before evening pickup earns generous bonus tips & Reputation!',
+    commission: { reqItem: 'berries', reqQty: 2, reward: 32, label: 'Deliver 2 🫐 Wild Berries' }
+  },
+  {
+    id: 'maya_florist',
+    name: 'Maya the Florist',
+    icon: '💐',
+    coatColor: '#6D9E5B',
+    collarColor: '#F5B84B',
+    homeMap: [66, -11],
+    patrolRadius: 1.8,
+    bubbles: ['🌼 Gazebo SE blooms!', '💐 Craft Bouquets = 🪙!', '☀️ Such sunny petals!'],
+    dialogue:
+      "Hiya! Have you visited the Sunlit Wildflower Gazebo southeast of here? Chamomile grows thick there! Craft a Wildflower Bouquet at your bench and I'll pay top coin!",
+    tip: 'Tip: Wildflower Bouquets craft from 1 Chamomile + 1 Berry + 1 Herb and sell for big coins!',
+    commission: { reqItem: 'bouquets', reqQty: 1, reward: 48, label: 'Bring 1 💐 Wildflower Bouquet' }
+  },
+  {
+    id: 'hal_carpenter',
+    name: 'Hal the Carpenter',
+    icon: '🔨',
+    coatColor: '#5B88A8',
+    collarColor: '#C45C46',
+    homeMap: [67, 7],
+    patrolRadius: 1.5,
+    bubbles: ['🔨 Build a Ramp!', '🏖️ Sandbox = treasure!', '🪵 Need 3 Timber!'],
+    dialogue:
+      "Everything I craft at Oak & Hammer is built to PLAY on! Try training your pups on the Agility Ramp, or let 'em dig for shiny trinkets in the Sandbox!",
+    tip: 'Tip: Walk up to ANY upgrade you place in your yard to play with it — nothing is just for show!',
+    commission: { reqItem: 'timber', reqQty: 3, reward: 38, label: 'Deliver 3 🪵 Fallen Timber' }
+  },
+  {
+    id: 'tessa_post',
+    name: 'Tessa the Carrier',
+    icon: '📮',
+    coatColor: '#7B6B9E',
+    collarColor: '#F2CA74',
+    homeMap: [56, 7],
+    patrolRadius: 1.6,
+    bubbles: ['📮 Letters delivered!', '🌊 Waterfall NW shines!', '🌼 Chamomile smells yum!'],
+    dialogue:
+      "Just got back from my route up past the Mossy Waterfall Grotto northwest of the creek! My feet are sore — could you bring me 2 Wild Chamomile for a foot soak?",
+    tip: 'Tip: Dogs express what they need! Listen for hungry whines, muddy sighs, or playful double-yips!',
+    commission: { reqItem: 'chamomile', reqQty: 2, reward: 35, label: 'Deliver 2 🌼 Wild Chamomile' }
+  },
+  {
+    id: 'grandma_mei',
+    name: 'Grandma Mei',
+    icon: '🍵',
+    coatColor: '#B86B82',
+    collarColor: '#E8D5A8',
+    homeMap: [57, 1],
+    patrolRadius: 1.2,
+    bubbles: ['🍵 Lovely fountain!', '🐾 Take time to bond~', '🌿 Need 2 Herbs!'],
+    dialogue:
+      "Oh hello dear! Isn't Willowbrook Plaza cheerful with the new bunting? Take your time bonding with each rescue pup — a happy small sanctuary warms the whole valley.",
+    tip: 'Tip: Try curling up on the Cozy Nap Blanket in your yard to restore your pups’ Daily Focus!',
+    commission: { reqItem: 'herbs', reqQty: 2, reward: 32, label: 'Deliver 2 🌿 Soothing Herbs' }
+  },
+  {
+    id: 'leo_ranger',
+    name: 'Ranger Leo',
+    icon: '🏕️',
+    coatColor: '#4E7A42',
+    collarColor: '#D97B4A',
+    homeMap: [21, 63],
+    patrolRadius: 1.6,
+    bubbles: ['🏕️ Warm fire here!', '🍄 Pinecones up north!', '🐾 Sneak softly!'],
+    dialogue:
+      "Welcome to Whispering Pines Camp! You made it all the way up the northern ridge. If you spot 2 Forest Pinecones nearby, I'll trade you coins for kindling!",
+    tip: 'Tip: Strays are rare in our small valley — follow Milo’s golden scent ribbon when a new one wanders in!',
+    commission: { reqItem: 'pinecones', reqQty: 2, reward: 36, label: 'Deliver 2 🍄 Forest Pinecones' }
+  }
+];
 
 /**
  * Handles:
@@ -95,8 +194,45 @@ export class VillagerManager {
     this.rescueDropoffVisitor = null; // Villager bringing a found stray dog to the Adoption Gate!
     this.adoptionVisitors = [];
     this.townWalkers = [];
+    this.townNPCs = []; // 6 lively resident NPCs with floating cartoon speech bubbles!
     this.questItemMesh = null;
     this.questItemJobId = null;
+    this._buildTownResidents();
+  }
+
+  _buildTownResidents() {
+    for (const spec of TOWN_RESIDENT_SPECS) {
+      const mesh = createVillagerMesh(spec);
+      const w = mapToWorld(spec.homeMap[0], spec.homeMap[1]);
+      mesh.group.position.set(w.x, getTerrainHeight(w.x, w.z), w.z);
+      mesh.setLabel(spec.bubbles[0]);
+      this.scene.add(mesh.group);
+      this.townNPCs.push({
+        spec,
+        mesh,
+        homeX: w.x,
+        homeZ: w.z,
+        angle: Math.random() * Math.PI * 2,
+        bubbleIdx: 0,
+        bubbleTimer: 2.5 + Math.random() * 3.5,
+        showingPrompt: false
+      });
+    }
+  }
+
+  getClosestTownNPC(pos, maxDist = 4.2) {
+    let best = null;
+    let bestD = maxDist;
+    for (const npc of this.townNPCs) {
+      if (!npc.mesh.group.visible) continue;
+      const p = npc.mesh.group.position;
+      const d = dist2D(pos.x, pos.z, p.x, p.z);
+      if (d < bestD) {
+        bestD = d;
+        best = npc;
+      }
+    }
+    return best;
   }
 
   getVillagerConfig(id) {
@@ -111,21 +247,25 @@ export class VillagerManager {
     this._rebuildTownWalkers(gameState);
     this._syncQuestItem(gameState);
 
-    // Spawn Morning Daycare Client right outside Adoption Gate!
+    // Spawn Morning Daycare Client (or Evening Pickup on reload!)
     if (gameState.daycare?.active && !gameState.daycare.pickedUp) {
-      const vCfg = this.getVillagerConfig(gameState.daycare.villagerId);
-      const vis = createVillagerMesh(vCfg);
-      const gate = LANDMARKS.adoptionGate;
-      const wx = gate.x - 2.2;
-      const wz = gate.z - 2.5;
-      vis.group.position.set(wx, getTerrainHeight(wx, wz), wz);
-      vis.setLabel(`🥐 ${vCfg.name.split(' ')[0]} (Daycare)`);
-      this.scene.add(vis.group);
-      this.daycareVisitor = {
-        villager: vCfg,
-        mesh: vis,
-        pos: vis.group.position
-      };
+      if (!gameState.daycare.droppedOff) {
+        const vCfg = this.getVillagerConfig(gameState.daycare.villagerId);
+        const vis = createVillagerMesh(vCfg);
+        const gate = LANDMARKS.adoptionGate;
+        const wx = gate.x - 2.2;
+        const wz = gate.z - 2.5;
+        vis.group.position.set(wx, getTerrainHeight(wx, wz), wz);
+        vis.setLabel(`🥐 ${vCfg.name.split(' ')[0]} (Daycare)`);
+        this.scene.add(vis.group);
+        this.daycareVisitor = {
+          villager: vCfg,
+          mesh: vis,
+          pos: vis.group.position
+        };
+      } else if (gameState.timeOfDay >= 16.5 * 60) {
+        this.respawnDaycarePickupVisitor(gameState);
+      }
     }
 
     // Schedule Villager Adopters LATER (Day 3+, 15:30+, AND only if player has an adoptable dog —
@@ -135,9 +275,14 @@ export class VillagerManager {
     const v2 = pool[(gameState.day + 2) % pool.length];
     this._scheduledAdopters = gameState.day >= 3 ? [v1, v2] : [v1];
 
-    // Starting Day 2+, schedule a friendly villager bringing a found/lost stray dog to your Gate at ~10:30!
+    // Sparing small-town pacing: only Day 3+, with at least a 2-day breathing window since last rescue
+    // and fewer than 3 sanctuary dogs so the player has joyful time to bond!
+    const daysSinceRescue = gameState.day - (gameState.lastRescueDay || 0);
     this._rescueDropoffScheduled =
-      gameState.day >= 2 && gameState.villagerDropoffHandledDay !== gameState.day;
+      gameState.day >= 3 &&
+      daysSinceRescue >= 2 &&
+      (gameState.sanctuaryDogs?.length || 0) < 3 &&
+      gameState.villagerDropoffHandledDay !== gameState.day;
     this._rescueDropoffVillager = pool[(gameState.day + 1) % pool.length];
   }
 
@@ -177,7 +322,7 @@ export class VillagerManager {
       const dRig = createDogRig(breed, { collarColor: vCfg.collarColor });
       dRig.setStatusLabel(`❤️ ${rec.dogName}`);
 
-      const orbitRadius = 6.8 + (idx % 3) * 2.2;
+      const orbitRadius = 8.4 + (idx % 2) * 1.3;
       const angle = (idx / Math.max(1, gameState.adoptedHistory.length)) * Math.PI * 2;
       const vx = sq.x + Math.cos(angle) * orbitRadius;
       const vz = sq.z + Math.sin(angle) * orbitRadius;
@@ -368,7 +513,7 @@ export class VillagerManager {
     return null;
   }
 
-  update(dt, gameState, economy, strayManager, onToast) {
+  update(dt, gameState, economy, strayManager, onToast, playerPos = null) {
     if (
       gameState.daycare?.droppedOff &&
       !gameState.daycare.pickedUp &&
@@ -376,13 +521,63 @@ export class VillagerManager {
       !this.daycareVisitor
     ) {
       this.respawnDaycarePickupVisitor(gameState);
+      const wishBonus = (gameState.daycare.objectives || []).filter((w) => w.done).length * 15;
       onToast?.(
-        `🥐 ${gameState.daycare.villagerName} is at the Gate to pick up ${gameState.daycare.dog.name} (+${gameState.daycare.payout}c)!`
+        `🥐 ${gameState.daycare.villagerName} is at the Gate to pick up ${gameState.daycare.dog.name} (+${gameState.daycare.payout + wishBonus}c)!`
       );
     }
 
     this.spawnRescueDropoffIfDue(gameState, strayManager, onToast);
     this.spawnAdoptionVisitorsIfDue(gameState, economy, onToast, false);
+
+    // Hide town copy of an NPC while they are visiting your Gate (no twin villagers!)
+    const gateIds = new Set();
+    if (this.daycareVisitor?.villager?.id) gateIds.add(this.daycareVisitor.villager.id);
+    if (this.rescueDropoffVisitor?.villager?.id) gateIds.add(this.rescueDropoffVisitor.villager.id);
+    for (const av of this.adoptionVisitors) gateIds.add(av.villager.id);
+
+    // Animate 6 lively resident NPCs strolling & chatting in cartoon speech bubbles!
+    for (const npc of this.townNPCs) {
+      const atGate = gateIds.has(npc.spec.id);
+      npc.mesh.group.visible = !atGate;
+      if (atGate) continue;
+      const p = npc.mesh.group.position;
+      const distPlayer = playerPos ? dist2D(playerPos.x, playerPos.z, p.x, p.z) : 99;
+      if (distPlayer < 4.8 && playerPos) {
+        // Pause stroll and turn warmly toward player!
+        npc.mesh.group.rotation.y = Math.atan2(playerPos.x - p.x, playerPos.z - p.z);
+        npc.mesh.legL.rotation.x *= 0.85;
+        npc.mesh.legR.rotation.x *= 0.85;
+        if (!npc.showingPrompt) {
+          npc.showingPrompt = true;
+          const done = (gameState.npcCommissionsDone || []).includes(npc.spec.id);
+          npc.mesh.setLabel(
+            done ? `${npc.spec.icon} Hi friend!` : `💬 ${npc.spec.name.split(' ')[0]}!`
+          );
+        }
+      } else {
+        if (npc.showingPrompt) {
+          npc.showingPrompt = false;
+          npc.mesh.setLabel(npc.spec.bubbles[npc.bubbleIdx]);
+        }
+        npc.angle += dt * 0.34;
+        const nx = npc.homeX + Math.cos(npc.angle) * npc.spec.patrolRadius;
+        const nz = npc.homeZ + Math.sin(npc.angle) * npc.spec.patrolRadius;
+        const yaw = Math.atan2(nx - p.x, nz - p.z);
+        p.set(nx, getTerrainHeight(nx, nz), nz);
+        npc.mesh.group.rotation.y = yaw;
+        npc.mesh.phase += dt * 5.6;
+        npc.mesh.legL.rotation.x = Math.sin(npc.mesh.phase) * 0.34;
+        npc.mesh.legR.rotation.x = -Math.sin(npc.mesh.phase) * 0.34;
+
+        npc.bubbleTimer -= dt;
+        if (npc.bubbleTimer <= 0) {
+          npc.bubbleTimer = 4.6 + Math.random() * 2.4;
+          npc.bubbleIdx = (npc.bubbleIdx + 1) % npc.spec.bubbles.length;
+          npc.mesh.setLabel(npc.spec.bubbles[npc.bubbleIdx]);
+        }
+      }
+    }
 
     if (this.rescueDropoffVisitor) {
       updateDogRigAnimation(this.rescueDropoffVisitor.dogRig, dt, {

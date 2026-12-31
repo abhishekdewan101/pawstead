@@ -175,12 +175,18 @@ export class EconomySystem {
       }
     }
 
-    // 5. Schedule Daily Doggy Daycare (Guaranteed Barnaby + Pip on Day 1!)
+    // 5. Schedule Daily Doggy Daycare with Specific Owner Care Wishes (Reputation + Bonus Tips!)
     const daycareClients = this.gameData.villagerAdopters.filter((v) => v.daycareDog);
     const client =
       state.day === 1
         ? daycareClients[0]
         : daycareClients[(state.day - 1) % daycareClients.length];
+
+    const wishPool = [
+      { id: 'meal', icon: '🍲', label: 'Fresh Kitchen Meal', done: false },
+      { id: 'belly', icon: '❤️', label: 'Belly Rub & Snuggle', done: false },
+      { id: 'play', icon: '🪢', label: 'Play Tug, Fetch, or Agility', done: false }
+    ];
 
     state.daycare = {
       active: true,
@@ -194,11 +200,12 @@ export class EconomySystem {
         isDaycare: true,
         trust: 90,
         hygiene: 92,
-        hunger: 48, // eager for morning Bowl Balance!
-        enrichment: 65,
+        hunger: 48,
+        enrichment: 55,
         negativeHabits: [],
         positiveTraits: []
       },
+      objectives: wishPool,
       droppedOff: false,
       pickedUp: false,
       payout: client.daycareDog.payout

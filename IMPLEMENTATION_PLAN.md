@@ -1,47 +1,25 @@
-# Pawstead — Polished Vertical Slice Implementation Plan (v2)
+# Pawstead — v4 Sanctuary & Living Town Overhaul Plan
 
-**Git Checkpoint Baseline:** `ba626b9` (`Checkpoint: playable Pawstead prototype v1 (before visual fidelity & onboarding polish)`)  
+**Git Checkpoint Baseline:** `671c81b` (v3)  
 **Workspace:** `/Users/adewan/Documents/workspace/pawstead`
 
----
-
-## Locked Design Decisions (User-Approved)
-1. **Visual Fidelity Path:** **Hybrid** — Sculpted rounded low-poly 3D models + painted procedural textures/contact shadows/clouds + custom 2D cozy illustrated breed portraits & title emblem.
-2. **Visual Onboarding:** **Full Visual Onboarding** — 2-second smooth camera glides to key moments + 3D footstep breadcrumb arrow + animated hand-gesture hints in mini-games + minimal visual icon checklist (replacing wordy banners/toasts).
-3. **Milo Scent-Tracking:** **Active Lead-and-Wait** — Milo drops his nose to the grass, trails a swirling golden 3D scent ribbon, trots 6–8 units ahead along the scent path, stops & turns back to look at you + wag/boof until you catch up, repeating until reaching the hidden stray / lost item / forest treasure.
-4. **Scope:** Polish the **entire Day 1–3 Vertical Slice loop** (Sanctuary + Woods + Village + all 7 mini-games + foraging + adoption), verified by Helium QA subagents, ending with a second clean git checkpoint.
-
----
-
-## Phased Checklist & Exact File Map
-
-### Phase 0 — Git Checkpoint ✅ DONE
-- [x] Created `.gitignore` and committed clean baseline `ba626b9`.
-
-### Phase 1 — Cozy 2D Portraits, Title Emblem & Procedural Surface Textures ✅ DONE
-- [x] Created `src/engine/ProceduralTextures.js` (contact shadows, terrain grain, surface detail).
-- [x] Generated & sliced 6 cozy 2D breed portraits in `public/portraits/` + sanctuary crest in `public/icons/pawstead_crest.png` (+ upgraded PWA PNG icons).
-- [x] Wired portraits into `ShopModal.js` & crest into `index.html`.
-
-### Phase 2 — Sculpted Low-Poly 3D Models, Clouds, Sky & Contact Shadows ✅ DONE
-- [x] Upgraded `DogMeshFactory.js`, `PlayerController.js`, `VillagerManager.js` to organic sculpted low-poly silhouettes + grounded contact shadow blobs.
-- [x] Added painterly `getTerrainGrainTexture()` to `WorldBuilder.js` + drifting puffy low-poly clouds (`frustumCulled = false`) in `DayNightCycle.js`.
-
-### Phase 3 — Milo's Active "Lead-and-Wait" Scent-Tracking System ✅ DONE
-- [x] Implemented `follow → lead_trot → wait_for_player → crouch_point` + 3D golden scent ribbon wisps in `DogAI.js` for strays, lost quest items, and Forest Pinecones!
-
-### Phase 4 — Full Visual Onboarding & Diegetic Show-Don't-Tell ✅ DONE
-- [x] Added `CameraRig.playCameraBeat()` 2-second glides to key moments.
-- [x] Built `WorldSignifiers.js` (3D footstep breadcrumb arrow, rising Wash Tub bubbles, Meal Bench steam, Training Lawn stars, Gate pulse ring).
-- [x] Built compact cached Visual Icon Goal Strip in `HUD.js` + animated ghost hand-gesture cues in mini-games.
-
-### Phase 5 — Final Helium QA Audit, Verification & Git Checkpoint ✅ DONE
-- [x] Verified production build + headless Three.js scene/scent/camera check (`0` null geometries).
-- [x] Applied all Helium QA catches and created v2 git checkpoint commit.
-
----
-
-## How to Resume Cleanly (If Ever Interrupted)
-1. Check `git log -n 5 --oneline` and read this file (`IMPLEMENTATION_PLAN.md`).
-2. Check off completed checkboxes above and continue with the first unchecked item.
-3. Verify `public/data/game_data.json` stays synced with `data/game_data.json` and run `npx vite build` after each phase.
+## 12-Point User Feedback Roadmap (v4)
+1. **Daycare + Rescue Combined & Evening Owner Pickup**: Owners drop off dogs with **2–3 specific Care Wishes** (e.g., Meal, Belly Rub, Tug, Brush, Agility), returning in the evening (`17:30`) to pick them up with bonus coins & **Reputation (`+1..+3 ⭐`)** scaled to wishes completed!
+2. **Sparing Strays & Bond Pacing**: Max **1 wild stray active** at a time + a **1-day bonding cooldown** after rescuing so you get cozy time to bond with your current dogs before more arrive; Daycare expands calmly as Reputation grows.
+3. **Expressive Dog Voices & Needs**: Procedural `playHungryWhine()`, `playPlayfulYip()`, `playMuddySigh()`, `playHappyChuff()` + live animations (puppy-dog sit + tilt when hungry, play-bow + yip when bored, shiver shake when muddy) whenever you walk near your dogs!
+4. **Playful "Sneaky Snout!" Cozy Dog Kitchen**: While scooping kibble & mixing foraged ingredients, your dog's mischievous snout pops in trying to sneak a bite — gently **Boop / Wait!** their nose for a Patience Bonus (or laugh as crumbs fly if they steal a nibble)!
+5. **100% Interactable Yard Props (Nothing Just For Show!)**:
+   - **Agility Ramp** → playable **Agility Sprint** rhythm mini-game (`AgilityRunMiniGame.js`)!
+   - **Rainwater Fountain / Splash Pool** → **Splash Play** party (`+Fun`, `+Hygiene`, `+Trust`)!
+   - **Gravity Feeder** → **Ring Dinner Bell** calling the whole pack to eat together!
+   - **String Lights** → **Toggle Lantern Firefly Dance** (`+Trust` + evening charm tips)!
+   - **Digging Sandbox** (new buildable!) → let dogs dig up shiny buried trinkets to sell for coins!
+   - **Cozy Yard Nap Blanket** (starter prop!) → curl up with your dog to restore Focus & Wellness!
+6. **Lively Zous'd-Up Willowbrook Village + 6 Cartoon-Bubble NPCs**:
+   - Overhead festival bunting, Welcome Archway, café pastry tables, flower planters, fountain water plume, and benches!
+   - 6 named NPCs (Barnaby, Maya, Hal, Tessa, Leo, Grandma Mei) strolling/gardening with floating **Cartoon Speech Bubbles**, interactive **Dialogue Bubble UI**, town hints, and **paid mini-commissions**!
+7. **More Ways to Earn Coins**: Daycare Objective tips, NPC town commissions, Sandbox buried treasures, Wildflower Bouquet crafting (`38c`).
+8. **3 New Explorable Areas**:
+   - **Sunlit Wildflower Gazebo** (SE, `map(62, -60)`)
+   - **Ranger Leo's Campfire Clearing** (N Ridge, `map(16, 66)`)
+   - **Mossy Creek Waterfall Grotto** (NW, `map(-62, 62)`)

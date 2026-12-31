@@ -15,6 +15,8 @@ const ITEM_LABELS = {
   oatWash: '🫧 Soothing Oat Wash',
   chamomileChews: '🌼 Calming Chamomile Chews',
   chewToys: '🦴 Carved Chew Toy',
+  bouquets: '💐 Wildflower Bouquet',
+  shinyTrinkets: '💎 Shiny Trinket',
   kibble: '🥣 Kibble',
   jerkyTreats: '🦴 Jerky Treats'
 };
@@ -149,18 +151,20 @@ export class ShopModal {
         const canAfford =
           state.coins >= up.costCoins && state.inventory.timber >= up.costTimber;
         const perk = up.unlocksEastWing
-          ? 'Unlocks East Courtyard (raises max capacity to 10 dogs) +6 Charm'
+          ? 'Unlocks East Courtyard (max capacity → 10 dogs) +6 Charm!'
           : up.autoFeedBaseline
-            ? 'Automates daily kibble & turns Bowl Balance into Pack Batch Gourmet Prep!'
+            ? '🔔 INTERACTIVE: Ring Dinner Bell to call the pack & auto-feed every dog + Batch Gourmet Prep!'
             : up.autoHydrate
-              ? 'Automates hydration for all sanctuary dogs +4 Charm!'
+              ? '💦 INTERACTIVE: Host Splash Play parties (+20% Fun, +25% Hygiene, +10% Trust) + auto-hydrates!'
               : up.scrubSpeedMult
-                ? '+40% Wash Tub scrub speed & wider Towel Shield window!'
+                ? '🫧 INTERACTIVE: +40% Wash Tub scrub speed & wider Towel Shield window!'
                 : up.capacityAdd
-                  ? `+${up.capacityAdd} Dog Kennel Slot, +${up.charmAdd} Charm${up.trustBonus ? ' (+25% Shy Trust heal)' : ''}`
+                  ? `🏡 +${up.capacityAdd} Dog Kennel Slot, +${up.charmAdd} Charm${up.trustBonus ? ' (+25% Shy Trust heal)' : ''}`
                   : up.id === 'agility_ramp'
-                    ? 'Unlocks Bank-Shot Fetch 2x Ramp Bonus +2 Charm!'
-                    : `+${up.charmAdd} Sanctuary Charm (boosts daily Gate Donations!)`;
+                    ? '🏃 INTERACTIVE: Play the Agility Ramp Sprint mini-game (+Fun, +Trust, +Daycare Play Wish)!'
+                    : up.id === 'sandbox_pit'
+                      ? '🏖️ INTERACTIVE: Let dogs dig up buried 💎 Shiny Trinkets (sell for 25c!) & bonus coins!'
+                      : '✨ INTERACTIVE: Toggle Lantern Firefly Dance party (+12% Trust & +10c charm tip)!';
 
         return `
           <div class="item-card">
@@ -222,15 +226,19 @@ export class ShopModal {
               ? `🫧 Soothing Oat Wash (x${r.qty})`
               : r.output === 'chamomileChews'
                 ? `🌼 Calming Chamomile Chews (x${r.qty})`
-                : `🦴 Carved Chew Toy (x${r.qty})`;
+                : r.output === 'bouquets'
+                  ? `💐 Wildflower Bouquet (x${r.qty})`
+                  : `🦴 Carved Chew Toy (x${r.qty})`;
         const note =
           r.output === 'homemadeBiscuits'
-            ? `Rescue Treats, Bowl Topper (+15% Trust), or sell for ${r.stallSellPrice}c!`
+            ? `Rescue Treats, Kitchen Topper (+15% Trust), or sell for ${r.stallSellPrice}c!`
             : r.output === 'oatWash'
               ? `Herbal bath wash or sell at Village Stall for ${r.stallSellPrice}c!`
               : r.output === 'chamomileChews'
                 ? `Super-calming Rescue Treat (+40% Calm, -12% Startle!) or sell for ${r.stallSellPrice}c!`
-                : `Give to any dog in Care Menu (+32% Fun, +12% Trust) or sell for ${r.stallSellPrice}c!`;
+                : r.output === 'bouquets'
+                  ? `Sell at Village Stall for ${r.stallSellPrice}c — or bring to Maya the Florist for 48c!`
+                  : `Give to any dog in Care Menu (+32% Fun, +12% Trust) or sell for ${r.stallSellPrice}c!`;
         return `
           <div class="item-card">
             <div>
@@ -314,6 +322,8 @@ export class ShopModal {
     const wash = state.inventory.oatWash || 0;
     const chews = state.inventory.chamomileChews || 0;
     const toys = state.inventory.chewToys || 0;
+    const bouquets = state.inventory.bouquets || 0;
+    const trinkets = state.inventory.shinyTrinkets || 0;
 
     this.open(
       `
@@ -323,8 +333,22 @@ export class ShopModal {
       </div>
       <h3 style="margin:0 0 8px 0;">Daily Village Odd Jobs</h3>
       <div class="card-grid">${jobsHtml}</div>
-      <h3 style="margin:14px 0 8px 0;">Craft Market Stall (Forage → Coins)</h3>
+      <h3 style="margin:14px 0 8px 0;">Craft Market Stall (Forage & Sandbox → Coins!)</h3>
       <div class="card-grid">
+        <div class="item-card">
+          <div>
+            <h3>💐 Wildflower Bouquet (${bouquets})</h3>
+            <p>Crafted from Chamomile + Berry + Herb (sells big!).</p>
+          </div>
+          <button class="action-btn amber" id="sell-bouquet" ${bouquets <= 0 ? 'disabled' : ''}>Sell 1 for 🪙 38</button>
+        </div>
+        <div class="item-card">
+          <div>
+            <h3>💎 Shiny Trinket (${trinkets})</h3>
+            <p>Buried treasures dug up by your pups in the Sandbox!</p>
+          </div>
+          <button class="action-btn amber" id="sell-trinket" ${trinkets <= 0 ? 'disabled' : ''}>Sell 1 for 🪙 25</button>
+        </div>
         <div class="item-card">
           <div>
             <h3>🍪 Homemade Biscuits (${bisc})</h3>
@@ -374,6 +398,26 @@ export class ShopModal {
             onAction?.('job', job);
             this.openBarkBoardAndStall(state, gameData, onAction);
           });
+        });
+
+        root.querySelector('#sell-bouquet')?.addEventListener('click', () => {
+          if ((state.inventory.bouquets || 0) <= 0) return;
+          state.inventory.bouquets--;
+          state.coins += 38;
+          state.todayLedger.stallCoins += 38;
+          this.spatialAudio?.playChime([587.33, 880, 1046.5], 0.05);
+          onAction?.('sell', 'bouquet');
+          this.openBarkBoardAndStall(state, gameData, onAction);
+        });
+
+        root.querySelector('#sell-trinket')?.addEventListener('click', () => {
+          if ((state.inventory.shinyTrinkets || 0) <= 0) return;
+          state.inventory.shinyTrinkets--;
+          state.coins += 25;
+          state.todayLedger.stallCoins += 25;
+          this.spatialAudio?.playChime([587.33, 880], 0.05);
+          onAction?.('sell', 'trinket');
+          this.openBarkBoardAndStall(state, gameData, onAction);
         });
 
         root.querySelector('#sell-biscuit')?.addEventListener('click', () => {
@@ -605,6 +649,22 @@ export class ShopModal {
     const toys = inv.chewToys || 0;
     const canTrain = !dog.isDaycare && (dog.trainedToday || 0) < (dog.dailyFocus || 1);
 
+    // Daycare Owner Wishes progress strip!
+    const wishesHtml =
+      dog.isDaycare && state.daycare?.objectives?.length
+        ? `<div class="wish-checklist">
+            <strong>🥐 ${state.daycare.villagerName}'s Daycare Wishes (+15c & +1 ⭐ each at Pickup!):</strong>
+            <div class="tag-row" style="margin-top:5px;">
+              ${state.daycare.objectives
+                .map(
+                  (w) =>
+                    `<span class="wish-pill ${w.done ? 'done' : ''}">${w.done ? '✅' : '⬜'} ${w.label}</span>`
+                )
+                .join('')}
+            </div>
+          </div>`
+        : '';
+
     this.open(
       `
       <div class="modal-header">
@@ -617,6 +677,7 @@ export class ShopModal {
         </div>
         <button class="action-btn" data-close-modal type="button">✕ Close</button>
       </div>
+      ${wishesHtml}
       <div class="tag-row" style="margin-bottom:10px;">
         <span class="tag info">${pers?.label || dog.personality}</span>
         <span class="tag">💚 Trust ${Math.round(dog.trust)}%</span>
@@ -762,6 +823,49 @@ export class ShopModal {
     );
   }
 
+  openNPCDialogue(npc, state, onCompleteCommission) {
+    const spec = npc.spec;
+    const comm = spec.commission;
+    const done = (state.npcCommissionsDone || []).includes(spec.id);
+    const have = state.inventory[comm.reqItem] || 0;
+    const canDeliver = !done && have >= comm.reqQty;
+
+    this.open(
+      `
+      <div class="modal-header">
+        <div class="card-head-row">
+          <div class="npc-avatar-badge" style="background:${spec.coatColor};border-color:${spec.collarColor};">${spec.icon}</div>
+          <div>
+            <h2>${spec.name}</h2>
+            <p style="margin:0;font-size:12px;color:#6C533D;">Willowbrook Resident</p>
+          </div>
+        </div>
+        <button class="action-btn" data-close-modal type="button">✕ Bye!</button>
+      </div>
+      <div class="cartoon-dialogue-bubble">
+        <p class="dialogue-text">“${done ? `Thanks again for helping me earlier! Your sanctuary is the heart of Willowbrook!` : spec.dialogue}”</p>
+        <p class="dialogue-tip">💡 ${spec.tip}</p>
+      </div>
+      <div class="item-card" style="margin-top:12px;">
+        <div>
+          <h3>⭐ Neighbor Favor: ${comm.label}</h3>
+          <p>You have: <strong>${have} / ${comm.reqQty}</strong> ${fmtItem(comm.reqItem)} · Reward: <strong>🪙 +${comm.reward} & ⭐ +1 Rep</strong></p>
+        </div>
+        <button class="action-btn primary" id="btn-npc-comm" type="button" ${canDeliver ? '' : 'disabled'}>
+          ${done ? '✓ Favor Completed Today!' : canDeliver ? `Hand Over & Collect +${comm.reward}c!` : `Forage / Craft ${comm.reqQty - have} More`}
+        </button>
+      </div>
+    `,
+      (root) => {
+        root.querySelector('#btn-npc-comm')?.addEventListener('click', () => {
+          if (!canDeliver) return;
+          this.close();
+          onCompleteCommission?.(npc);
+        });
+      }
+    );
+  }
+
   openAdoptionGateBoard(state, economy, onInvite, onTogglePause) {
     const readyCount = state.sanctuaryDogs.filter((d) => economy.isDogAdoptable(d)).length;
     this.open(
@@ -824,6 +928,12 @@ export class ShopModal {
               const neg = (d.negativeHabits || [])
                 .map((h) => `<span class="tag bad">⚠ ${h.replace('_', ' ')}</span>`)
                 .join('');
+              const wishesTag =
+                d.isDaycare && state.daycare?.objectives?.length
+                  ? `<div class="tag-row" style="margin-top:4px;">${state.daycare.objectives
+                      .map((w) => `<span class="tag ${w.done ? 'good' : ''}">${w.done ? '✅' : '⬜'} ${w.label}</span>`)
+                      .join('')}</div>`
+                  : '';
               return `
                 <div class="item-card">
                   <div class="card-head-row">
@@ -833,6 +943,7 @@ export class ShopModal {
                       <p>${breed?.name} · Trust ${Math.round(d.trust)}% · Hygiene ${Math.round(d.hygiene)}% · Hunger ${Math.round(d.hunger)}% · Fun ${Math.round(d.enrichment || 50)}%</p>
                     </div>
                   </div>
+                  ${wishesTag}
                   <div class="tag-row" style="margin-top:4px;">${pos}${neg}</div>
                 </div>
               `;
@@ -924,13 +1035,15 @@ export class ShopModal {
         ctx.fillRect(vx0, vy0, vx1 - vx0, vy1 - vy0);
         ctx.strokeRect(vx0, vy0, vx1 - vx0, vy1 - vy0);
 
-        // Labels
+        // Labels + 3 New Scenic Explorable Areas!
         ctx.fillStyle = '#382414';
-        ctx.font = 'bold 12px sans-serif';
+        ctx.font = 'bold 11.5px sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('Whispering Woods', 180, 26);
+        ctx.fillText('🏕️ Pines Camp', 212, 46);
+        ctx.fillText('🌊 Waterfall', 58, 56);
         ctx.fillText('Sanctuary', (sx0 + sx1) / 2, (sy0 + sy1) / 2);
         ctx.fillText('Willowbrook', (vx0 + vx1) / 2, (vy0 + vy1) / 2);
+        ctx.fillText('🌸 Gazebo', 302, 298);
         ctx.fillText('Old Mill', 36, 146);
 
         // Marked Dens

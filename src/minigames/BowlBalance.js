@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import { LANDMARKS, getTerrainHeight } from '../world/WorldCoords.js';
 
 /**
- * 3. COZY DOG KITCHEN (Upgraded Interactive Meal Prep!)
- * Replaces the dry balance bar with a joyful, tactile 3-step cooking experience:
- *   Step 1 — Scoop Kibble & Toss in Foraged Ingredients (Berries, Herbs, Chamomile, Biscuits)
- *            while watching the dog's live craving stars & excited bounce!
- *   Step 2 — Swirl your finger/mouse around the bowl to stir up a steaming gourmet meal!
- *   Step 3 — Watch your dog happily gobble it up with hearts & happy hops!
+ * 3. PLAYFUL "SNEAKY SNOUT!" COZY DOG KITCHEN
+ * - Scoop kibble & toss in foraged ingredients (Berries, Herbs, Chamomile, Biscuits).
+ * - Playful twist: Your dog's eager SNEAKY SNOUT keeps popping in to steal a bite while you pour!
+ *   Gently tap "Boop / Wait!" right on their nose to reward good patience (+10% Trust Bonus!),
+ *   or giggle as crumbs fly if they snatch a playful nibble!
+ * - Swirl to blend the meal -> close-up happy dog chow-down!
  */
 export class BowlBalanceMiniGame {
   constructor(ctx) {
@@ -21,16 +21,22 @@ export class BowlBalanceMiniGame {
     this.breed = ctx.breed;
     this.personality = ctx.personality;
     this.isBatchMode = ctx.isBatchMode;
-    this.touchMode = ctx.touchMode;
 
     this.phase = 'build'; // 'build' | 'stir' | 'eat'
     this.scoops = 0;
-    this.neededScoops = this.isBatchMode ? 3 : 2;
+    this.neededScoops = this.isBatchMode ? 3 : 3;
     this.selectedToppers = [];
     this.stirProgress = 0;
     this.stirring = false;
     this._lastStirPos = null;
     this._stirSoundCd = 0;
+
+    // Playful Sneaky Snout intruder mechanic!
+    this.snoutActive = false;
+    this.snoutTimer = 2.0; // seconds until next sneaky nose pop-in
+    this.snoutBiteTimer = 0;
+    this.goodWaits = 0;
+
     this._finishTimer = null;
     this._onComplete = null;
   }
@@ -40,9 +46,8 @@ export class BowlBalanceMiniGame {
     const w = LANDMARKS.mealBench;
     const y = getTerrainHeight(w.x, w.z);
 
-    // Bring the hungry dog right beside the Meal Prep Bench wagging eagerly!
     if (this.dogEnt) {
-      this.dogEnt.overridePos = new THREE.Vector3(w.x - 1.9, y, w.z + 1.2);
+      this.dogEnt.overridePos = new THREE.Vector3(w.x - 1.8, y, w.z + 1.15);
       this.dogEnt.yaw = 0.65;
       this.dogEnt.overridePose = 'curious';
     }
@@ -69,8 +74,8 @@ export class BowlBalanceMiniGame {
     const availBisc = inv.kibble <= 0 ? Math.max(0, inv.homemadeBiscuits - 1) : inv.homemadeBiscuits;
 
     const subtitle = this.isBatchMode
-      ? 'Pack Gourmet Batch! Scoop kibble, toss in wild forage & swirl to serve everyone!'
-      : `${this.dog.name} is craving <strong>${this._prefLabel(pref)}</strong>! Scoop kibble, add forage & swirl!`;
+      ? 'Pack Feast! Scoop kibble, add forage & boop any sneaky noses trying to steal a bite!'
+      : `${this.dog.name} craves <strong>${this._prefLabel(pref)}</strong>! Watch out for their sneaky nose while you scoop!`;
 
     container.innerHTML = `
       <div class="mg-top-bar">
@@ -89,6 +94,12 @@ export class BowlBalanceMiniGame {
           <div class="bowl-contents" id="ck-contents"></div>
           <div class="bowl-label" id="ck-bowl-label">Tap Scoop!</div>
         </div>
+
+        <!-- Playful Sneaky Dog Snout Pop-In! -->
+        <button class="sneaky-snout hidden" id="ck-snout" type="button">
+          <img class="breed-portrait" src="./portraits/${this.dog.breedId || 'corgi'}.png" alt="Sneaky Nose" />
+          <span class="snout-bubble">🖐️ Boop! "Wait!"</span>
+        </button>
       </div>
 
       <div class="mg-panel kitchen-tray" id="ck-tray">
@@ -124,22 +135,27 @@ export class BowlBalanceMiniGame {
     this.bowlEl = container.querySelector('#ck-bowl');
     this.contentsEl = container.querySelector('#ck-contents');
     this.bowlLabel = container.querySelector('#ck-bowl-label');
+    this.snoutBtn = container.querySelector('#ck-snout');
     this.scoopBtn = container.querySelector('#ck-scoop');
     this.scoopCount = container.querySelector('#ck-scoop-count');
     this.goStirBtn = container.querySelector('#ck-go-stir');
     this.trayEl = container.querySelector('#ck-tray');
 
     container.querySelector('#ck-cancel').addEventListener('click', () => this.onCancel());
-
     this.scoopBtn.addEventListener('click', () => this._addScoop());
+    this.snoutBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this._boopSneakySnout();
+    });
+
     container.querySelectorAll('[data-ing]').forEach((btn) => {
       btn.addEventListener('click', () => this._toggleIngredient(btn.dataset.ing, btn));
     });
     this.goStirBtn.addEventListener('click', () => this._enterStirPhase());
 
-    // Swirl-to-stir gesture directly on the mixing bowl!
     const handleStir = (clientX, clientY, forced = null) => {
-      if (this.phase !== 'stir') return;
+      if (this.phase !== 'stir' || this.snoutActive) return;
       let dist = forced;
       if (dist === null) {
         if (this._lastStirPos) dist = Math.hypot(clientX - this._lastStirPos.x, clientY - this._lastStirPos.y);
@@ -151,7 +167,7 @@ export class BowlBalanceMiniGame {
       const r = this.bowlEl.getBoundingClientRect();
       const cx = r.left + r.width * 0.5;
       const cy = r.top + r.height * 0.5;
-      if (Math.hypot(clientX - cx, clientY - cy) < r.width * 0.85) {
+      if (Math.hypot(clientX - cx, clientY - cy) < r.width * 0.88) {
         this.stirProgress = Math.min(100, this.stirProgress + Math.min(14, dist * 0.28));
         this.contentsEl.style.transform = `rotate(${this.stirProgress * 7.2}deg)`;
         this.bowlLabel.textContent = `🥄 Mixing ${Math.round(this.stirProgress)}%`;
@@ -168,8 +184,7 @@ export class BowlBalanceMiniGame {
     };
 
     this._onMove = (e) => {
-      if (this.phase !== 'stir') return;
-      if (!this.stirring && e.pointerType === 'mouse') return;
+      if (this.phase !== 'stir' || !this.stirring) return;
       handleStir(e.clientX, e.clientY);
     };
     this._onUp = () => {
@@ -194,8 +209,55 @@ export class BowlBalanceMiniGame {
     window.addEventListener('pointercancel', this._onUp);
   }
 
+  _triggerSneakySnout() {
+    this.snoutActive = true;
+    this.snoutBiteTimer = 2.4;
+    this.snoutBtn.classList.remove('hidden', 'from-left', 'from-right');
+    this.snoutBtn.classList.add(Math.random() < 0.5 ? 'from-left' : 'from-right');
+    this.spatialAudio?.playPlayfulYip();
+    this.subEl.innerHTML = `😂 <strong>Hey!</strong> ${this.dog.name} is sneaking a bite! Tap <strong>Boop! "Wait!"</strong>`;
+    if (this.dogEnt) this.dogEnt.overridePose = 'play_bow';
+  }
+
+  _boopSneakySnout() {
+    if (!this.snoutActive) return;
+    this.snoutActive = false;
+    this.snoutBtn.classList.add('hidden');
+    this.snoutTimer = 3.2 + Math.random() * 1.8;
+    this.goodWaits++;
+    this.spatialAudio?.playChime([587.33, 880], 0.055);
+    this.subEl.innerHTML = `💛 Good wait, ${this.dog.name}! (+Patience Bonus!)`;
+    if (this.dogEnt) {
+      this.dogEnt.overridePose = 'sit';
+      this.feedbackFX?.spawnPopup(this.dogEnt.rig.rootGroup.position, '🖐️ Good Wait! ❤️', '#26562B');
+    }
+  }
+
+  _snoutStoleABite() {
+    this.snoutActive = false;
+    this.snoutBtn.classList.add('hidden');
+    this.snoutTimer = 3.5 + Math.random() * 1.8;
+    if (this.phase === 'build' && this.scoops > 0) {
+      this.scoops = Math.max(0, this.scoops - 1);
+      this._refreshBowlVisual();
+    } else if (this.phase === 'stir') {
+      this.stirProgress = Math.max(0, this.stirProgress - 20);
+      this.bowlLabel.textContent = `🥄 Mixing ${Math.round(this.stirProgress)}%`;
+    }
+    this.spatialAudio?.playBark(true);
+    this.subEl.innerHTML = `😋 Haha! ${this.dog.name} snuck a happy mouthful! Scoop a little more!`;
+    if (this.dogEnt) {
+      this.dogEnt.overridePose = 'happy_hop';
+      this.feedbackFX?.spawnBurst(this.dogEnt.rig.rootGroup.position, 0xE6A83A, 6, 1.5);
+    }
+  }
+
   _addScoop() {
     if (this.phase !== 'build' || this.scoops >= this.neededScoops) return;
+    if (this.snoutActive) {
+      this._boopSneakySnout();
+      return;
+    }
     this.scoops++;
     this.spatialAudio?.playPop(520 + this.scoops * 80);
     this.buildingFactory.setScaleTilt((this.scoops / this.neededScoops - 0.5) * 0.3);
@@ -254,6 +316,8 @@ export class BowlBalanceMiniGame {
   _serveAndChowDown() {
     if (this.phase === 'eat') return;
     this.phase = 'eat';
+    this.snoutActive = false;
+    this.snoutBtn.classList.add('hidden');
     this.bowlEl.classList.add('hidden');
     this.subEl.textContent = `💛 Yum!! ${this.dog.name} is happily gobbling up the fresh meal!`;
     this.spatialAudio?.playBark(true);
@@ -274,7 +338,8 @@ export class BowlBalanceMiniGame {
     this._finishTimer = setTimeout(() => {
       this._onComplete?.({
         completed: true,
-        balancedPour: true, // stirring cleanly always grants precision bonus!
+        balancedPour: true,
+        goodWaits: this.goodWaits,
         matchedPref,
         toppers: [...this.selectedToppers]
       });
@@ -283,6 +348,10 @@ export class BowlBalanceMiniGame {
 
   handleAction(actionName) {
     if (actionName === 'space') {
+      if (this.snoutActive) {
+        this._boopSneakySnout();
+        return true;
+      }
       if (this.phase === 'build') {
         if (this.scoops < this.neededScoops) this._addScoop();
         else this._enterStirPhase();
@@ -302,6 +371,19 @@ export class BowlBalanceMiniGame {
 
   update(dt) {
     if (this._stirSoundCd > 0) this._stirSoundCd -= dt;
+    if (this.phase === 'eat') return;
+
+    if (this.snoutActive) {
+      this.snoutBiteTimer -= dt;
+      if (this.snoutBiteTimer <= 0) {
+        this._snoutStoleABite();
+      }
+    } else if (this.scoops >= 1) {
+      this.snoutTimer -= dt;
+      if (this.snoutTimer <= 0) {
+        this._triggerSneakySnout();
+      }
+    }
   }
 
   onCancel() {

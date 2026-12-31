@@ -47,7 +47,13 @@ export class BuildingFactory {
     this.washTubSprayer = null;
     this.placedMeshes = new Map();
     this.placedColliders = new Map();
+    this.placedProps = []; // [{ id, type, x, z, rotY }] for interactive yard props!
     this.agilityRampBounds = null;
+    this.fountainDrops = [];
+    this.campfireSparks = [];
+    this.waterfallDrops = [];
+    this.stringLightBulbs = [];
+    this.stringLightsBoosted = false;
     this._time = 0;
   }
 
@@ -61,6 +67,7 @@ export class BuildingFactory {
     this._buildTrainingLawnSign();
     this._buildWillowbrookVillage();
     this._buildOldMillAndHayDock();
+    this._buildNewExplorationAreas();
     this._buildStrayCoverNodes();
   }
 
@@ -331,6 +338,18 @@ export class BuildingFactory {
       capGeo.dispose();
     }
 
+    // 6. Starter Interactive Cozy Nap Blanket inside the Sanctuary Yard (map(10, -49))!
+    const nb = LANDMARKS.napBlanket;
+    const nby = getTerrainHeight(nb.x, nb.z);
+    parts.push(makePart(box(3.2, 0.1, 2.5), 0xE67E66, [nb.x, nby + 0.06, nb.z], [0, 0.15, 0]));
+    parts.push(makePart(box(2.7, 0.12, 2.0), 0xFAF0D7, [nb.x, nby + 0.08, nb.z], [0, 0.15, 0]));
+    parts.push(makePart(box(1.9, 0.13, 1.3), 0xF2B866, [nb.x, nby + 0.09, nb.z], [0, 0.15, 0]));
+    // Plump cozy cushion + sunny basket beside blanket
+    parts.push(
+      makePart(new THREE.DodecahedronGeometry(0.42, 0), 0xFFE394, [nb.x - 0.85, nby + 0.24, nb.z - 0.45], [0, 0.3, 0], [1.25, 0.55, 0.95])
+    );
+    parts.push(makePart(cyl(0.36, 0.3, 0.42, 7), 0xB87D4B, [nb.x + 1.35, nby + 0.22, nb.z - 0.8]));
+
     this.scene.add(buildMergedMesh(parts, true, true));
   }
 
@@ -582,7 +601,7 @@ export class BuildingFactory {
     this.scene.add(bg);
     this.collisionGrid.addAABB(bw.x - 3.3, bw.z - 1.2, bw.x + 4.8, bw.z + 1.2, 'bark_board');
 
-    // Central Willowbrook Stone Fountain (1 merged static mesh + water + 1 hero PointLight!)
+    // Central Willowbrook Stone Fountain (1 merged static mesh + water + animated plume + 1 hero PointLight!)
     const fw = LANDMARKS.villageSquare;
     const fg = new THREE.Group();
     fg.position.set(fw.x, getTerrainHeight(fw.x, fw.z), fw.z);
@@ -598,6 +617,242 @@ export class BuildingFactory {
     this._addLanternBulb(fg, 0, 3.7, 0, true, 2.4);
     this.scene.add(fg);
     this.collisionGrid.addCircle(fw.x, fw.z, 3.7, 'village_fountain');
+
+    // Animated Sparkling Fountain Water Plume (6 droplets!)
+    const dropGeo = new THREE.IcosahedronGeometry(0.16, 0);
+    const dropMat = new THREE.MeshBasicMaterial({ color: 0xD8F5FF, transparent: true, opacity: 0.88 });
+    for (let i = 0; i < 6; i++) {
+      const m = new THREE.Mesh(dropGeo, dropMat);
+      this.scene.add(m);
+      this.fountainDrops.push({
+        mesh: m,
+        baseX: fw.x,
+        baseY: getTerrainHeight(fw.x, fw.z) + 3.25,
+        baseZ: fw.z,
+        angle: (i / 6) * Math.PI * 2,
+        phase: i / 6
+      });
+    }
+
+    // Zous'd Up Willowbrook Village Square Dressings (1 merged draw call!):
+    // Welcome Archway, Festival Bunting Poles & Pennants, Park Benches, Bakery Café Parasol, Flower Planters!
+    const vParts = [];
+    const cyl = (rt, rb, h, s = 8) => new THREE.CylinderGeometry(rt, rb, h, s);
+
+    // 1. Village Welcome Archway centered cleanly across west cobble entry (map(43, -10.5))
+    const aw = mapToWorld(43, -10.5);
+    const ay = getTerrainHeight(aw.x, aw.z);
+    vParts.push(makePart(box(0.45, 4.4, 0.45), 0x6F4626, [aw.x, ay + 2.2, aw.z - 3.6]));
+    vParts.push(makePart(box(0.45, 4.4, 0.45), 0x6F4626, [aw.x, ay + 2.2, aw.z + 3.6]));
+    vParts.push(makePart(box(0.55, 0.48, 8.2), 0x9E6840, [aw.x, ay + 4.35, aw.z]));
+    vParts.push(makePart(box(0.24, 0.95, 3.6), 0xFAF6EC, [aw.x - 0.2, ay + 4.35, aw.z]));
+    vParts.push(makePart(box(0.32, 0.28, 1.4), 0xD49A4A, [aw.x - 0.34, ay + 4.35, aw.z]));
+    this.collisionGrid.addCircle(aw.x, aw.z - 3.6, 0.5, 'village_arch');
+    this.collisionGrid.addCircle(aw.x, aw.z + 3.6, 0.5, 'village_arch');
+
+    // 2. Festival Bunting Poles & Overhead Colorful Pennant Swags around Fountain Plaza!
+    const buntingCols = [0xD9574A, 0xF2CA74, 0x5B92B8, 0x62A85E, 0xF59F76];
+    const poleCoords = [
+      [53, 4], [71, 4], [71, -12], [53, -12]
+    ];
+    const poleWorlds = poleCoords.map(([mx, mz]) => {
+      const w = mapToWorld(mx, mz);
+      const py = getTerrainHeight(w.x, w.z);
+      vParts.push(makePart(cyl(0.14, 0.18, 4.8, 6), 0x5E3B1E, [w.x, py + 2.4, w.z]));
+      vParts.push(makePart(new THREE.DodecahedronGeometry(0.22, 0), 0xE6A83A, [w.x, py + 4.85, w.z]));
+      this.collisionGrid.addCircle(w.x, w.z, 0.35, 'bunting_pole');
+      return { x: w.x, y: py + 4.5, z: w.z };
+    });
+    const flagGeo = new THREE.ConeGeometry(0.26, 0.52, 3);
+    const swagPairs = [[0, 1], [1, 2], [2, 3], [3, 0]];
+    swagPairs.forEach(([ia, ib], sIdx) => {
+      const pa = poleWorlds[ia];
+      const pb = poleWorlds[ib];
+      const count = 9;
+      for (let i = 1; i < count; i++) {
+        const t = i / count;
+        const fx = pa.x + (pb.x - pa.x) * t;
+        const fz = pa.z + (pb.z - pa.z) * t;
+        const sag = -Math.sin(t * Math.PI) * 0.95;
+        vParts.push(
+          makePart(flagGeo, buntingCols[(i + sIdx) % buntingCols.length], [fx, pa.y + sag, fz], [Math.PI, 0, 0])
+        );
+      }
+    });
+    flagGeo.dispose();
+
+    // 3. Cozy Wooden Park Benches around Fountain Plaza
+    const benchSpecs = [
+      { mx: 56, mz: -4, rot: Math.PI / 2 },
+      { mx: 68, mz: -4, rot: -Math.PI / 2 }
+    ];
+    for (const bs of benchSpecs) {
+      const w = mapToWorld(bs.mx, bs.mz);
+      const y = getTerrainHeight(w.x, w.z);
+      vParts.push(makePart(box(2.5, 0.16, 0.8), 0x9E6840, [w.x, y + 0.56, w.z], [0, bs.rot, 0]));
+      vParts.push(makePart(box(2.5, 0.62, 0.14), 0x7E4E2B, [w.x + Math.sin(bs.rot) * -0.34, y + 0.95, w.z + Math.cos(bs.rot) * -0.34], [0, bs.rot, 0]));
+      vParts.push(makePart(box(0.22, 0.56, 0.72), 0x4F2F17, [w.x, y + 0.28, w.z], [0, bs.rot, 0]));
+      this.collisionGrid.addCircle(w.x, w.z, 1.1, 'village_bench');
+    }
+
+    // 4. Bakery Outdoor Café Table with Red-and-Cream Striped Parasol & Scone Platter! (map(58, -15))
+    const cw = mapToWorld(58, -15);
+    const cy = getTerrainHeight(cw.x, cw.z);
+    vParts.push(makePart(cyl(0.95, 0.95, 0.14, 8), 0xFAF6EC, [cw.x, cy + 0.92, cw.z]));
+    vParts.push(makePart(cyl(0.14, 0.22, 0.92, 6), 0x4F3826, [cw.x, cy + 0.46, cw.z]));
+    vParts.push(makePart(cyl(0.08, 0.08, 2.8, 6), 0x6F4626, [cw.x, cy + 2.1, cw.z]));
+    vParts.push(makePart(new THREE.ConeGeometry(1.95, 0.85, 8), 0xD9574A, [cw.x, cy + 3.45, cw.z]));
+    vParts.push(makePart(new THREE.ConeGeometry(1.35, 0.55, 8), 0xFAF6EC, [cw.x, cy + 3.72, cw.z]));
+    // Golden pastry platter & 2 chairs
+    vParts.push(makePart(cyl(0.32, 0.28, 0.08, 7), 0xE6B94D, [cw.x + 0.25, cy + 1.02, cw.z - 0.15]));
+    vParts.push(makePart(box(0.55, 0.5, 0.55), 0x8C5835, [cw.x - 1.35, cy + 0.25, cw.z]));
+    vParts.push(makePart(box(0.55, 0.5, 0.55), 0x8C5835, [cw.x + 1.35, cy + 0.25, cw.z]));
+    this.collisionGrid.addCircle(cw.x, cw.z, 1.35, 'cafe_table');
+
+    // 5. Lush Potted Flower Planters framing Village Plaza!
+    const planterSpots = [[48, 3], [48, -11], [76, 3], [76, -11]];
+    const flowerCols = [0xFF7B7B, 0xFFE066, 0x89C4F4, 0xF5A3D1];
+    planterSpots.forEach(([mx, mz], idx) => {
+      const w = mapToWorld(mx, mz);
+      const y = getTerrainHeight(w.x, w.z);
+      vParts.push(makePart(cyl(0.68, 0.54, 0.65, 7), 0xB86242, [w.x, y + 0.33, w.z]));
+      vParts.push(makePart(new THREE.DodecahedronGeometry(0.58, 0), 0x5B9446, [w.x, y + 0.85, w.z]));
+      vParts.push(makePart(new THREE.DodecahedronGeometry(0.24, 0), flowerCols[idx % 4], [w.x - 0.24, y + 1.2, w.z + 0.16]));
+      vParts.push(makePart(new THREE.DodecahedronGeometry(0.22, 0), flowerCols[(idx + 1) % 4], [w.x + 0.26, y + 1.15, w.z - 0.18]));
+      this.collisionGrid.addCircle(w.x, w.z, 0.72, 'planter');
+    });
+
+    this.scene.add(buildMergedMesh(vParts, true, true));
+  }
+
+  /**
+   * 3 Brand-New Scenic Explorable Areas across the 180x180 Valley (merged into low-draw-call batches!):
+   * 1. Sunlit Wildflower Gazebo (SE: map(62, -60))
+   * 2. Whispering Pines Campfire Clearing (N Ridge: map(16, 66))
+   * 3. Mossy Waterfall Grotto (NW Headwaters: map(-62, 62))
+   */
+  _buildNewExplorationAreas() {
+    const parts = [];
+    const box = (x, y, z) => new THREE.BoxGeometry(x, y, z);
+    const cyl = (rt, rb, h, s = 8) => new THREE.CylinderGeometry(rt, rb, h, s);
+
+    // 1. SUNLIT WILDFLOWER GAZEBO (SE: map(62, -60))
+    const gz = LANDMARKS.wildflowerGazebo;
+    const gzy = getTerrainHeight(gz.x, gz.z);
+    parts.push(makePart(cyl(3.8, 4.1, 0.52, 8), 0xA66E44, [gz.x, gzy + 0.26, gz.z]));
+    parts.push(makePart(cyl(3.4, 3.4, 0.1, 8), 0xC49464, [gz.x, gzy + 0.54, gz.z]));
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const px = gz.x + Math.cos(a) * 3.2;
+      const pz = gz.z + Math.sin(a) * 3.2;
+      parts.push(makePart(box(0.26, 3.4, 0.26), 0xFAF6EC, [px, gzy + 2.2, pz]));
+      if (i !== 2 && i !== 3) {
+        // Low railing between posts (leave west approach entrance wide open!)
+        const na = ((i + 1) / 6) * Math.PI * 2;
+        const mx = gz.x + Math.cos((a + na) * 0.5) * 3.0;
+        const mz = gz.z + Math.sin((a + na) * 0.5) * 3.0;
+        parts.push(makePart(box(3.1, 0.18, 0.14), 0xFAF6EC, [mx, gzy + 1.35, mz], [0, -(a + na) * 0.5 + Math.PI / 2, 0]));
+      }
+      this.collisionGrid.addCircle(px, pz, 0.35, 'gazebo_post');
+    }
+    // Peaked Terracotta Octagonal Roof + Gold Finial
+    parts.push(makePart(new THREE.ConeGeometry(4.45, 2.35, 8), 0xC45C46, [gz.x, gzy + 4.95, gz.z]));
+    parts.push(makePart(new THREE.OctahedronGeometry(0.32, 0), 0xE6B94D, [gz.x, gzy + 6.25, gz.z]));
+    // Cozy bench inside gazebo + surrounding flower beds
+    parts.push(makePart(box(2.2, 0.16, 0.72), 0x8C5835, [gz.x + 1.2, gzy + 0.98, gz.z], [0, Math.PI / 2, 0]));
+    const gzFlowers = [0xFFD95A, 0xFF8896, 0xA89CF5, 0xFAF6EC];
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + 0.3;
+      const fx = gz.x + Math.cos(a) * 4.8;
+      const fz = gz.z + Math.sin(a) * 4.8;
+      const fy = getTerrainHeight(fx, fz);
+      parts.push(makePart(new THREE.DodecahedronGeometry(0.45, 0), 0x5E9A48, [fx, fy + 0.3, fz]));
+      parts.push(makePart(new THREE.DodecahedronGeometry(0.24, 0), gzFlowers[i % 4], [fx, fy + 0.65, fz]));
+    }
+    this._addLanternBulb(this.scene, gz.x, gzy + 3.65, gz.z, true, 1.8);
+
+    // 2. WHISPERING PINES CAMPFIRE CLEARING (N Ridge: map(16, 66))
+    const cp = LANDMARKS.campfireClearing;
+    const cpy = getTerrainHeight(cp.x, cp.z);
+    // Stone fire ring + glowing timber logs
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2;
+      parts.push(
+        makePart(new THREE.DodecahedronGeometry(0.32, 0), 0x7E7A72, [cp.x + Math.cos(a) * 1.1, cpy + 0.2, cp.z + Math.sin(a) * 1.1])
+      );
+    }
+    parts.push(makePart(cyl(0.14, 0.16, 1.25, 6), 0x5E3B1E, [cp.x, cpy + 0.25, cp.z], [0.4, 0.6, 1.2]));
+    parts.push(makePart(cyl(0.14, 0.16, 1.25, 6), 0x4A2D14, [cp.x, cpy + 0.25, cp.z], [-0.4, -0.8, 1.1]));
+    // Emissive glowing campfire core + PointLight!
+    const ember = new THREE.Mesh(
+      new THREE.ConeGeometry(0.48, 0.92, 6),
+      new THREE.MeshStandardMaterial({ color: 0xFF8A2B, emissive: 0xFF5A1F, emissiveIntensity: 1.35, flatShading: true })
+    );
+    ember.position.set(cp.x, cpy + 0.55, cp.z);
+    this.scene.add(ember);
+    const campLight = new THREE.PointLight(0xFF9C42, 1.8, 18, 1.4);
+    campLight.position.set(cp.x, cpy + 1.4, cp.z);
+    this.scene.add(campLight);
+    this.collisionGrid.addCircle(cp.x, cp.z, 1.3, 'campfire');
+
+    // Animated rising campfire sparks (5 embers)
+    const spGeo = new THREE.OctahedronGeometry(0.1, 0);
+    const spMat = new THREE.MeshBasicMaterial({ color: 0xFFD966 });
+    for (let i = 0; i < 5; i++) {
+      const m = new THREE.Mesh(spGeo, spMat);
+      this.scene.add(m);
+      this.campfireSparks.push({ mesh: m, baseX: cp.x, baseY: cpy + 0.85, baseZ: cp.z, phase: i / 5 });
+    }
+
+    // Canvas A-Frame Ranger Tent beside campfire + Log Stools
+    const tx = cp.x - 4.2;
+    const tz = cp.z - 2.6;
+    const ty = getTerrainHeight(tx, tz);
+    parts.push(makePart(new THREE.ConeGeometry(2.6, 2.8, 3), 0xE6D3A3, [tx, ty + 1.35, tz], [0, 0.5, 0], [1.25, 1.0, 1.55]));
+    parts.push(makePart(box(1.1, 1.65, 0.2), 0x3D2B1A, [tx + 0.95, ty + 0.85, tz + 1.55], [0, 0.5, 0]));
+    this.collisionGrid.addCircle(tx, tz, 2.3, 'camp_tent');
+    // Sitting logs around campfire
+    parts.push(makePart(cyl(0.34, 0.36, 2.2, 7), 0x7A4F2B, [cp.x + 2.6, cpy + 0.34, cp.z + 0.5], [Math.PI / 2, 0, 0.3]));
+    parts.push(makePart(cyl(0.34, 0.36, 2.2, 7), 0x6E4728, [cp.x - 0.5, cpy + 0.34, cp.z + 2.8], [0, 0.2, Math.PI / 2]));
+
+    // 3. MOSSY WATERFALL GROTTO (NW Creek Headwaters: map(-62, 62))
+    const wf = LANDMARKS.waterfallGrotto;
+    const wfy = getTerrainHeight(wf.x, wf.z);
+    // Tiered rocky cliff archway + mossy boulders
+    parts.push(makePart(new THREE.DodecahedronGeometry(4.2, 0), 0x7D7B73, [wf.x, wfy + 2.8, wf.z - 3.6], [0, 0.3, 0], [1.45, 1.1, 0.9]));
+    parts.push(makePart(new THREE.DodecahedronGeometry(2.8, 0), 0x6B8E4E, [wf.x - 3.6, wfy + 1.9, wf.z - 2.2]));
+    parts.push(makePart(new THREE.DodecahedronGeometry(2.9, 0), 0x638547, [wf.x + 3.6, wfy + 2.1, wf.z - 2.0]));
+    // Glowing Aquamarine River Crystals around the grotto!
+    const cryGeo = new THREE.OctahedronGeometry(0.45, 0);
+    for (const [ox, oz] of [[-2.6, 1.6], [2.8, 1.3], [-1.8, -0.4]]) {
+      parts.push(makePart(cryGeo, 0x7DF0E6, [wf.x + ox, wfy + 0.65, wf.z + oz], [0.2, ox, -0.15], [0.65, 1.65, 0.65]));
+    }
+    cryGeo.dispose();
+    this.collisionGrid.addCircle(wf.x, wf.z - 3.0, 3.8, 'waterfall_cliff');
+
+    // Translucent Waterfall Curtain & Foaming Splash Basin
+    const curtain = new THREE.Mesh(new THREE.BoxGeometry(3.4, 5.2, 0.45), WATER_MAT);
+    curtain.position.set(wf.x, wfy + 2.6, wf.z - 1.3);
+    const pool = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 3.8, 0.25, 10), WATER_MAT);
+    pool.position.set(wf.x, wfy + 0.14, wf.z + 0.6);
+    this.scene.add(curtain, pool);
+
+    // Animated Falling Waterfall Spray Droplets (8 drops)
+    const wfDropGeo = new THREE.IcosahedronGeometry(0.24, 0);
+    const wfDropMat = new THREE.MeshBasicMaterial({ color: 0xE6FAFF, transparent: true, opacity: 0.84 });
+    for (let i = 0; i < 8; i++) {
+      const m = new THREE.Mesh(wfDropGeo, wfDropMat);
+      this.scene.add(m);
+      this.waterfallDrops.push({
+        mesh: m,
+        baseX: wf.x - 1.35 + (i % 4) * 0.9,
+        baseY: wfy + 0.25,
+        baseZ: wf.z - 0.95,
+        phase: i / 8
+      });
+    }
+
+    this.scene.add(buildMergedMesh(parts, true, true));
   }
 
   _buildOldMillAndHayDock() {
@@ -754,6 +1009,19 @@ export class BuildingFactory {
       parts.push(makePart(new THREE.ConeGeometry(0.45, 0.3, 7), 0x7C4F2B, [0, 0.42, -0.35]));
       g.add(buildMergedMesh(parts, true, true));
       colliderRadius = 1.0;
+    } else if (record.type === 'sandbox_pit') {
+      // Interactive Treasure Digging Sandbox!
+      parts.push(makePart(new THREE.BoxGeometry(3.4, 0.42, 0.26), 0x9C653C, [0, 0.21, -1.55]));
+      parts.push(makePart(new THREE.BoxGeometry(3.4, 0.42, 0.26), 0x9C653C, [0, 0.21, 1.55]));
+      parts.push(makePart(new THREE.BoxGeometry(0.26, 0.42, 3.1), 0x8C5835, [-1.57, 0.21, 0]));
+      parts.push(makePart(new THREE.BoxGeometry(0.26, 0.42, 3.1), 0x8C5835, [1.57, 0.21, 0]));
+      // Warm sandy floor + cute mound + buried bone tip + red bucket!
+      parts.push(makePart(new THREE.BoxGeometry(2.95, 0.24, 2.95), 0xECD29A, [0, 0.14, 0]));
+      parts.push(makePart(new THREE.DodecahedronGeometry(0.55, 0), 0xE2C482, [-0.4, 0.26, 0.2], [0, 0, 0], [1.2, 0.45, 1.1]));
+      parts.push(makePart(new THREE.BoxGeometry(0.45, 0.14, 0.14), 0xFAF6EC, [-0.35, 0.44, 0.2], [0.2, 0.5, 0.4]));
+      parts.push(makePart(new THREE.CylinderGeometry(0.28, 0.22, 0.38, 7), 0xD9574A, [1.05, 0.38, -0.85]));
+      g.add(buildMergedMesh(parts, true, true));
+      colliderRadius = 0; // Dogs & player can step right up to dig!
     } else if (record.type === 'string_lights') {
       parts.push(makePart(new THREE.CylinderGeometry(0.1, 0.12, 3.6, 6), 0x5E3B1E, [-2.5, 1.8, 0]));
       parts.push(makePart(new THREE.CylinderGeometry(0.1, 0.12, 3.6, 6), 0x5E3B1E, [2.5, 1.8, 0]));
@@ -772,10 +1040,38 @@ export class BuildingFactory {
 
     this.scene.add(g);
     this.placedMeshes.set(record.id, g);
+    this.placedProps.push({
+      id: record.id,
+      type: record.type,
+      x: w.x,
+      z: w.z,
+      rotY: record.rotY || 0
+    });
     if (colliderRadius > 0) {
       const cid = this.collisionGrid.addCircle(w.x, w.z, colliderRadius, 'upgrade');
       this.placedColliders.set(record.id, cid);
     }
+  }
+
+  getClosestInteractableProp(playerPos, maxDist = 4.0) {
+    const interactiveTypes = new Set([
+      'agility_ramp',
+      'rainwater_fountain',
+      'gravity_feeder',
+      'string_lights',
+      'sandbox_pit'
+    ]);
+    let best = null;
+    let bestDist = maxDist;
+    for (const p of this.placedProps) {
+      if (!interactiveTypes.has(p.type)) continue;
+      const d = Math.hypot(playerPos.x - p.x, playerPos.z - p.z);
+      if (d < bestDist) {
+        bestDist = d;
+        best = p;
+      }
+    }
+    return best;
   }
 
   setScaleTilt(radians) {
@@ -798,6 +1094,41 @@ export class BuildingFactory {
         puff.baseZ - p * 1.1
       );
       puff.mesh.scale.setScalar(0.5 + p * 1.15);
+    }
+    // Fountain sparkling water plume arcs!
+    for (const fd of this.fountainDrops) {
+      fd.phase = (fd.phase + dt * 1.15) % 1;
+      const p = fd.phase;
+      const r = p * 1.55;
+      const arcY = Math.sin(p * Math.PI) * 1.45 - p * 2.1;
+      fd.mesh.position.set(
+        fd.baseX + Math.cos(fd.angle + this._time * 0.4) * r,
+        fd.baseY + arcY,
+        fd.baseZ + Math.sin(fd.angle + this._time * 0.4) * r
+      );
+      fd.mesh.scale.setScalar(0.75 + Math.sin(p * Math.PI) * 0.45);
+    }
+    // Campfire rising ember sparks!
+    for (const sp of this.campfireSparks) {
+      sp.phase = (sp.phase + dt * 0.65) % 1;
+      const p = sp.phase;
+      sp.mesh.position.set(
+        sp.baseX + Math.sin(this._time * 3 + sp.phase * 9) * 0.35,
+        sp.baseY + p * 2.4,
+        sp.baseZ + Math.cos(this._time * 2.5 + sp.phase * 7) * 0.35
+      );
+      sp.mesh.scale.setScalar(Math.max(0.1, 1.0 - p));
+    }
+    // Waterfall cascading spray drops!
+    for (const wd of this.waterfallDrops) {
+      wd.phase = (wd.phase + dt * 1.4) % 1;
+      const p = wd.phase;
+      wd.mesh.position.set(
+        wd.baseX + Math.sin(this._time * 4 + wd.phase * 6) * 0.14,
+        wd.baseY + (1 - p) * 4.9,
+        wd.baseZ + p * 0.75
+      );
+      wd.mesh.scale.setScalar(0.7 + p * 0.6);
     }
   }
 }

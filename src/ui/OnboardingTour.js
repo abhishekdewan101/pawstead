@@ -47,8 +47,8 @@ export class OnboardingTour {
       <div class="onboarding-card">
         <img class="breed-portrait lg" src="./portraits/golden_mentor.png" alt="${mName}" />
         <div class="onboarding-body">
-          <h3>☀️ Good Morning! Meet ${mName}</h3>
-          <p>Your loyal Mentor Dog is ready to run the sanctuary with you. Give ${mName} a warm belly rub to start Day 1!</p>
+          <h3>☀️ Day 1 · Welcome to Pawstead!</h3>
+          <p>Meet <strong>${mName}</strong>, your loyal Mentor Dog. Today is a quick 5-step walkthrough — tomorrow on Day 2, the whole valley is yours to run freely!</p>
         </div>
         <button class="action-btn primary large" id="ob-belly" type="button">❤️ Rub ${mName}'s Belly!</button>
       </div>
@@ -97,10 +97,10 @@ export class OnboardingTour {
       <div class="onboarding-card">
         <img class="breed-portrait lg" src="./portraits/corgi.png" alt="Pip" />
         <div class="onboarding-body">
-          <h3>🥐 Barnaby & Pip Are at Your Gate!</h3>
-          <p>Follow the golden arrow at your feet: greet <strong>Barnaby</strong>, prep Pip's bowl, then follow <strong>${state.mentorDog.name}'s glowing scent trail</strong> north into the Woods!</p>
+          <h3>Step 1/5 · Welcome Pip for Daycare!</h3>
+          <p>Just follow the <strong>golden arrow at your feet</strong> straight to Barnaby at the Gate. No rush today — Day 1 clock waits for you!</p>
         </div>
-        <button class="action-btn primary large" id="ob-play" type="button">🌿 Start Exploring!</button>
+        <button class="action-btn primary large" id="ob-play" type="button">🐾 Let's Go!</button>
       </div>
     `;
 

@@ -332,4 +332,90 @@ export class SpatialAudio {
     osc.start(now);
     osc.stop(now + 0.12);
   }
+
+  /**
+   * Expressive Dog Voice: Soft pleading hungry whine (gentle ascending-descending puppy cry).
+   */
+  playHungryWhine() {
+    if (!this._ready()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const lp = ctx.createBiquadFilter();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(480, now);
+    osc.frequency.linearRampToValueAtTime(720, now + 0.18);
+    osc.frequency.exponentialRampToValueAtTime(410, now + 0.44);
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(1250, now);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.16, now + 0.06);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.46);
+    osc.connect(lp);
+    lp.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.48);
+  }
+
+  /**
+   * Expressive Dog Voice: Bright playful double-yip inviting fetch or tug!
+   */
+  playPlayfulYip() {
+    if (!this._ready()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    for (const delay of [0, 0.15]) {
+      const t = now + delay;
+      const osc = ctx.createOscillator();
+      const lp = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(420, t);
+      osc.frequency.exponentialRampToValueAtTime(690, t + 0.05);
+      osc.frequency.exponentialRampToValueAtTime(360, t + 0.11);
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(1400, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.14, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.13);
+    }
+  }
+
+  /**
+   * Expressive Dog Voice: Gentle low ruff/sigh when muddy or sleepy!
+   */
+  playMuddySigh() {
+    if (!this._ready() || !this._noiseBuffer) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this._noiseBuffer;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(480, now);
+    bp.frequency.exponentialRampToValueAtTime(240, now + 0.34);
+    bp.Q.value = 1.8;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.13, now + 0.05);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.36);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.masterGain);
+    src.start(now, 0, 0.38);
+  }
+
+  /**
+   * Cozy brass dinner bell ring for the Gravity Feeder!
+   */
+  playDinnerBell() {
+    this.playChime([880, 1174.66, 880, 1174.66], 0.11);
+  }
 }

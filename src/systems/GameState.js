@@ -29,10 +29,14 @@ export function createInitialGameState(gameData, mentorName = 'Milo') {
       homemadeBiscuits: s.inventory.homemadeBiscuits || 0,
       oatWash: s.inventory.oatWash || 0,
       chamomileChews: s.inventory.chamomileChews || 0,
-      chewToys: s.inventory.chewToys || 0
+      chewToys: s.inventory.chewToys || 0,
+      bouquets: s.inventory.bouquets || 0,
+      shinyTrinkets: s.inventory.shinyTrinkets || 0
     },
+    lastRescueDay: 0,
     inviteAdoptersToday: false,
     pauseAdoptersToday: false,
+    npcCommissionsDone: [],
     sanctuaryDogs: [],
     markedDens: [],
     adoptedHistory: [],
