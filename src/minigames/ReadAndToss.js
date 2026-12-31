@@ -173,7 +173,9 @@ export class ReadAndTossMiniGame {
         <button class="action-btn danger" id="rt-cancel" type="button">✕ Back</button>
       </div>
 
-      <div style="flex:1;pointer-events:none;"></div>
+      <div style="flex:1;pointer-events:none;position:relative;">
+        <div class="gesture-hint" id="rt-gesture"><span class="gesture-hand swipe">👆</span> Drag into Green Ring!</div>
+      </div>
 
       <div style="display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;">
         <!-- 4-Move Personal Mentor Dog Calming Submenu! -->
@@ -213,6 +215,7 @@ export class ReadAndTossMiniGame {
     this._ui.startleBar = container.querySelector('#rt-startle-bar');
     this._ui.moodTag = container.querySelector('#rt-mood-tag');
     this._ui.hint = container.querySelector('#rt-hint');
+    this._ui.gesture = container.querySelector('#rt-gesture');
     this._ui.submenu = container.querySelector('#rt-mentor-submenu');
     this._ui.mentorToggle = container.querySelector('#rt-mentor-toggle');
     this._ui.tossBtn = container.querySelector('#rt-toss');
@@ -268,8 +271,16 @@ export class ReadAndTossMiniGame {
     return 'crumb';
   }
 
+  _dismissGesture() {
+    if (this._ui.gesture) {
+      this._ui.gesture.remove();
+      this._ui.gesture = null;
+    }
+  }
+
   useMentorMove(moveId) {
     if (this._done || this.mentorCooldown > 0) return;
+    this._dismissGesture();
     const mName = this.gameState.mentorDog.name;
 
     if (moveId === 'share_snack') {
@@ -342,6 +353,7 @@ export class ReadAndTossMiniGame {
 
   tossTreat() {
     if (this._done || this.activeTreat || this.strayVisitState) return;
+    this._dismissGesture();
 
     const treatType = this._availableTreatType();
     if (treatType !== 'crumb') {
@@ -501,6 +513,7 @@ export class ReadAndTossMiniGame {
       return true;
     }
     if (actionName === 'canvasPointerDown') {
+      this._dismissGesture();
       if (this.mentorMenuOpen) {
         this._toggleMentorMenu();
         return true;

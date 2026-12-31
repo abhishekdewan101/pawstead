@@ -102,7 +102,34 @@ export class DayNightCycle {
       });
     }
     this._bfDummy = new THREE.Object3D();
+    this._butterflies.frustumCulled = false;
     scene.add(this._butterflies);
+
+    // 4. Stylized Drifting Low-Poly Puffy Clouds (1 InstancedMesh!)
+    const cloudCount = 16;
+    const cloudGeo = new THREE.IcosahedronGeometry(3.2, 1);
+    cloudGeo.scale(1.6, 0.55, 1.0);
+    const cloudMat = new THREE.MeshStandardMaterial({
+      color: 0xFFFDF8,
+      flatShading: true,
+      roughness: 0.95,
+      transparent: true,
+      opacity: 0.88
+    });
+    this._clouds = new THREE.InstancedMesh(cloudGeo, cloudMat, cloudCount);
+    this._cloudData = [];
+    for (let i = 0; i < cloudCount; i++) {
+      this._cloudData.push({
+        x: -110 + (i / cloudCount) * 220,
+        y: 34 + (i % 4) * 4.5,
+        z: -95 + ((i * 37) % 180),
+        s: 0.85 + (i % 3) * 0.45,
+        spd: 0.65 + (i % 4) * 0.22
+      });
+    }
+    this._cloudDummy = new THREE.Object3D();
+    this._clouds.frustumCulled = false;
+    scene.add(this._clouds);
   }
 
   registerLantern(pointLight, maxIntensity = 1.8) {
@@ -261,6 +288,20 @@ export class DayNightCycle {
         }
         this._butterflies.instanceMatrix.needsUpdate = true;
       }
+    }
+
+    if (this._clouds) {
+      for (let i = 0; i < this._cloudData.length; i++) {
+        const c = this._cloudData[i];
+        c.x += c.spd * dt;
+        if (c.x > 115) c.x = -115;
+        this._cloudDummy.position.set(c.x, c.y, c.z);
+        this._cloudDummy.rotation.set(0, 0.2 * (i % 3), 0);
+        this._cloudDummy.scale.setScalar(c.s);
+        this._cloudDummy.updateMatrix();
+        this._clouds.setMatrixAt(i, this._cloudDummy.matrix);
+      }
+      this._clouds.instanceMatrix.needsUpdate = true;
     }
 
     if (this._rainGroup && this._rainGroup.visible && playerPos) {

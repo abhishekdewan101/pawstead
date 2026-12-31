@@ -23,6 +23,11 @@ function fmtItem(key) {
   return ITEM_LABELS[key] || key;
 }
 
+function portraitImg(breedId, cls = '') {
+  const safe = breedId || 'golden_mentor';
+  return `<img class="breed-portrait ${cls}" src="./portraits/${safe}.png" alt="${safe}" />`;
+}
+
 /**
  * Cozy Parchment Modals:
  * - Paws & Provisions (Supplies & Mentor Gear)
@@ -442,13 +447,16 @@ export class ShopModal {
 
               return `
                 <div class="item-card">
-                  <div>
-                    <h3>🐕 ${dog.name} (${breed?.name || dog.breedId})</h3>
-                    <p>Trust ${Math.round(dog.trust)}% · Hygiene ${Math.round(dog.hygiene)}% · Hunger ${Math.round(dog.hunger)}%</p>
-                    <div class="tag-row" style="margin-top:5px;">
-                      <span class="tag info">${persLabel(dog.personality)}</span>
-                      ${posTags}${negTags}
+                  <div class="card-head-row">
+                    ${portraitImg(dog.breedId)}
+                    <div>
+                      <h3>${dog.name} (${breed?.name || dog.breedId})</h3>
+                      <p>Trust ${Math.round(dog.trust)}% · Hygiene ${Math.round(dog.hygiene)}% · Hunger ${Math.round(dog.hunger)}%</p>
                     </div>
+                  </div>
+                  <div class="tag-row" style="margin-top:4px;">
+                    <span class="tag info">${persLabel(dog.personality)}</span>
+                    ${posTags}${negTags}
                   </div>
                   <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;">
                     <div>
@@ -497,10 +505,13 @@ export class ShopModal {
         const extra = extraBuilder ? extraBuilder(dog) : '';
         return `
           <div class="item-card">
-            <div>
-              <h3>🐕 ${dog.name} ${dog.isDaycare ? '(Daycare)' : ''}</h3>
-              <p>${breed?.name || dog.breedId} · Trust ${Math.round(dog.trust)}% · Hygiene ${Math.round(dog.hygiene)}% · Hunger ${Math.round(dog.hunger)}%</p>
-              ${extra}
+            <div class="card-head-row">
+              ${portraitImg(dog.breedId)}
+              <div>
+                <h3>${dog.name} ${dog.isDaycare ? '(Daycare)' : ''}</h3>
+                <p>${breed?.name || dog.breedId} · Trust ${Math.round(dog.trust)}% · Hygiene ${Math.round(dog.hygiene)}% · Hunger ${Math.round(dog.hunger)}%</p>
+                ${extra}
+              </div>
             </div>
             <button class="action-btn primary" data-pick="${dog.id}" type="button">Choose ${dog.name}</button>
           </div>
@@ -597,7 +608,13 @@ export class ShopModal {
     this.open(
       `
       <div class="modal-header">
-        <h2>🐾 ${dog.name} — ${breed?.name || dog.breedId} ${dog.isDaycare ? '(Daycare)' : ''}</h2>
+        <div class="card-head-row">
+          ${portraitImg(dog.breedId, 'lg')}
+          <div>
+            <h2>${dog.name} ${dog.isDaycare ? '(Daycare)' : ''}</h2>
+            <p style="margin:2px 0 0;font-size:12.5px;color:#6C533D;">${breed?.name || dog.breedId} · ${pers?.label || dog.personality}</p>
+          </div>
+        </div>
         <button class="action-btn" data-close-modal type="button">✕ Close</button>
       </div>
       <div class="tag-row" style="margin-bottom:10px;">
@@ -733,11 +750,14 @@ export class ShopModal {
                 .join('');
               return `
                 <div class="item-card">
-                  <div>
-                    <h3>🐕 ${d.name} ${d.isDaycare ? '<span class="tag info">Daycare</span>' : ''}</h3>
-                    <p>${breed?.name} · Trust ${Math.round(d.trust)}% · Hygiene ${Math.round(d.hygiene)}% · Hunger ${Math.round(d.hunger)}% · Water ${Math.round(d.hydration ?? 85)}% · Fun ${Math.round(d.enrichment || 50)}%</p>
-                    <div class="tag-row" style="margin-top:5px;">${pos}${neg}</div>
+                  <div class="card-head-row">
+                    ${portraitImg(d.breedId)}
+                    <div>
+                      <h3>${d.name} ${d.isDaycare ? '<span class="tag info">Daycare</span>' : ''}</h3>
+                      <p>${breed?.name} · Trust ${Math.round(d.trust)}% · Hygiene ${Math.round(d.hygiene)}% · Hunger ${Math.round(d.hunger)}% · Fun ${Math.round(d.enrichment || 50)}%</p>
+                    </div>
                   </div>
+                  <div class="tag-row" style="margin-top:4px;">${pos}${neg}</div>
                 </div>
               `;
             })
@@ -757,9 +777,14 @@ export class ShopModal {
         <button class="action-btn" data-close-modal type="button">✕ Close</button>
       </div>
       <div class="item-card" style="margin-bottom:10px;">
-        <h3>🌟 Personal Mentor Dog: ${state.mentorDog.name}</h3>
-        <p>Gear: ${state.mentorDog.gear.scentBandana ? '🧣 Scent Bandana (44u)' : 'Standard Bandana'} · ${state.mentorDog.gear.trainingWhistle ? '🎺 Brass Whistle (1-Session Mastery)' : 'Standard Clicker'}</p>
-        <div class="tag-row">${mentorTraits}</div>
+        <div class="card-head-row">
+          ${portraitImg(state.mentorDog.breed || 'golden_mentor', 'lg')}
+          <div>
+            <h3>🌟 Mentor Dog: ${state.mentorDog.name}</h3>
+            <p>Gear: ${state.mentorDog.gear.scentBandana ? '🧣 Scent Bandana (44u)' : 'Standard Bandana'} · ${state.mentorDog.gear.trainingWhistle ? '🎺 Brass Whistle' : 'Standard Clicker'}</p>
+            <div class="tag-row" style="margin-top:4px;">${mentorTraits}</div>
+          </div>
+        </div>
       </div>
       <div class="card-grid">${dogHtml}</div>
       ${adoptedHtml}

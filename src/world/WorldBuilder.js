@@ -9,6 +9,7 @@ import {
   mapToWorld
 } from './WorldCoords.js';
 import { makePart, buildMergedMesh } from '../engine/GeoBatcher.js';
+import { getTerrainGrainTexture } from '../engine/ProceduralTextures.js';
 
 // Warm sunlit olive-moss diorama palette (matched to 01_sanctuary_diorama_reference.png)
 const COL_MEADOW = new THREE.Color('#87A652');
@@ -175,6 +176,7 @@ export class WorldBuilder {
 
     const mat = new THREE.MeshStandardMaterial({
       vertexColors: true,
+      map: getTerrainGrainTexture(),
       flatShading: true,
       roughness: 0.9,
       metalness: 0.02

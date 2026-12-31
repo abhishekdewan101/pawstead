@@ -118,6 +118,23 @@ export class ForageSystem {
     return best;
   }
 
+  /**
+   * Finds nearest uncollected Forest Pinecone/Truffle so Milo can actively sniff & lead you to it!
+   */
+  getNearestTreasure(playerPos, maxDist = 18) {
+    let best = null;
+    let bestD = maxDist;
+    for (const item of this.items) {
+      if (item.collected || item.type !== 'pinecones') continue;
+      const d = dist2D(playerPos.x, playerPos.z, item.worldPos.x, item.worldPos.z);
+      if (d < bestD) {
+        bestD = d;
+        best = item;
+      }
+    }
+    return best;
+  }
+
   collect(item) {
     if (!item || item.collected) return false;
     item.collected = true;

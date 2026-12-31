@@ -96,6 +96,7 @@ export class LeadAndMirrorMiniGame {
       </div>
 
       <div class="mirror-stage" id="lm-stage">
+        <div class="gesture-hint" id="lm-gesture"><span class="gesture-hand pulse">👇</span> Pick a Trick Below!</div>
         <div class="mirror-ring-wrap hidden" id="lm-ring-wrap">
           <svg viewBox="0 0 200 200" width="100%" height="100%" style="overflow:visible;">
             <circle cx="100" cy="100" r="${bandMid.toFixed(1)}" fill="none" stroke="rgba(79,154,87,0.34)" stroke-width="${bandWidth.toFixed(1)}"></circle>
@@ -123,6 +124,7 @@ export class LeadAndMirrorMiniGame {
     `;
 
     this.dots = container.querySelectorAll('#lm-dots .streak-dot');
+    this.gestureEl = container.querySelector('#lm-gesture');
     this.ringWrap = container.querySelector('#lm-ring-wrap');
     this.svgRing = container.querySelector('#lm-svg-ring');
     this.butterflyEl = container.querySelector('#lm-butterfly');
@@ -160,6 +162,10 @@ export class LeadAndMirrorMiniGame {
 
   cueMentor(digit) {
     if (this.state !== 'cue_wait') return;
+    if (this.gestureEl) {
+      this.gestureEl.remove();
+      this.gestureEl = null;
+    }
     this.activeTrick = TRICK_CUES.find((c) => c.key === digit) || TRICK_CUES[0];
     this.state = 'mentor_demo';
     this.timer = 0.8;

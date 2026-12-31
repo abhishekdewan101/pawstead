@@ -2,7 +2,6 @@ import * as THREE from 'three';
 
 export class CameraRig {
   constructor(aspect) {
-    // Narrow 38° FOV gives miniature cozy diorama look while preserving 3D depth
     this.camera = new THREE.PerspectiveCamera(38, aspect, 0.5, 280);
     this.followOffset = new THREE.Vector3(0, 22, 20);
 
@@ -15,10 +14,14 @@ export class CameraRig {
     this.overridePos = new THREE.Vector3();
     this.overrideLook = new THREE.Vector3();
 
+    // Non-blocking 2-second visual onboarding camera glides (e.g. Gate Visitor / Wash Tub!)
+    this.beatTimer = 0;
+    this.beatPos = new THREE.Vector3();
+    this.beatLook = new THREE.Vector3();
+
     this.shakeTime = 0;
     this.shakeIntensity = 0;
 
-    // Slight zoom adjustment on narrow mobile screens so character & surroundings read cleanly
     this._zoomScale = 1.0;
     this.updateAspect(aspect);
   }
@@ -26,7 +29,6 @@ export class CameraRig {
   updateAspect(aspect) {
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
-    // On wide mobile landscape (e.g. 2.1:1), zoom slightly closer for crisp readability
     if (window.innerHeight < 500) {
       this._zoomScale = 0.88;
     } else if (aspect < 1.0) {
@@ -45,12 +47,28 @@ export class CameraRig {
 
   setMiniGameOverride(pos, look) {
     this.overrideActive = true;
+    this.beatTimer = 0;
     this.overridePos.copy(pos);
     this.overrideLook.copy(look);
   }
 
   clearOverride() {
     this.overrideActive = false;
+  }
+
+  /**
+   * Smooth 2-second visual camera glide to highlight an important world event
+   * (visitor arriving at gate, Wash Tub bubbling, Training Lawn ready) without walls of text!
+   */
+  playCameraBeat(focusWorldPos, duration = 2.0) {
+    if (this.overrideActive || !focusWorldPos) return;
+    this.beatTimer = duration;
+    this.beatLook.set(focusWorldPos.x, (focusWorldPos.y || 0) + 1.1, focusWorldPos.z);
+    this.beatPos.set(
+      focusWorldPos.x + 2.5,
+      (focusWorldPos.y || 0) + 15.5 * this._zoomScale,
+      focusWorldPos.z + 15.0 * this._zoomScale
+    );
   }
 
   triggerShake(intensity = 0.25, duration = 0.22) {
@@ -62,6 +80,10 @@ export class CameraRig {
     if (this.overrideActive) {
       this.targetPos.copy(this.overridePos);
       this.targetLook.copy(this.overrideLook);
+    } else if (this.beatTimer > 0) {
+      this.beatTimer = Math.max(0, this.beatTimer - dt);
+      this.targetPos.copy(this.beatPos);
+      this.targetLook.copy(this.beatLook);
     } else {
       const leadX = (playerVelocity?.x || 0) * 0.22;
       const leadZ = (playerVelocity?.z || 0) * 0.22;
@@ -70,14 +92,11 @@ export class CameraRig {
         playerPos.y + this.followOffset.y * this._zoomScale,
         playerPos.z + this.followOffset.z * this._zoomScale + leadZ * 0.4
       );
-      this.targetLook.set(
-        playerPos.x + leadX,
-        playerPos.y + 0.9,
-        playerPos.z + leadZ
-      );
+      this.targetLook.set(playerPos.x + leadX, playerPos.y + 0.9, playerPos.z + leadZ);
     }
 
-    const alpha = 1 - Math.exp(-7.2 * dt);
+    const dampSpeed = this.beatTimer > 0 ? 4.2 : 7.2;
+    const alpha = 1 - Math.exp(-dampSpeed * dt);
     this.currentPos.lerp(this.targetPos, alpha);
     this.currentLook.lerp(this.targetLook, alpha);
 

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { createDogRig, updateDogRigAnimation } from './DogMeshFactory.js';
 import { LANDMARKS, getTerrainHeight, mapToWorld, dist2D } from '../world/WorldCoords.js';
+import { makePart, buildMergedMesh } from '../engine/GeoBatcher.js';
+import { createContactShadowMesh } from '../engine/ProceduralTextures.js';
 
 function mat(hex, roughness = 0.85) {
   return new THREE.MeshStandardMaterial({
@@ -13,28 +15,27 @@ function mat(hex, roughness = 0.85) {
 
 function createVillagerMesh(villagerCfg) {
   const g = new THREE.Group();
-  const coat = mat(villagerCfg.coatColor || '#7B6B9E');
-  const skin = mat(0xF0C59D);
+  g.add(createContactShadowMesh(0.62, 0.62));
 
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.05, 0.5), coat);
-  body.position.y = 1.1;
-  body.castShadow = true;
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.62, 0.58), skin);
-  head.position.y = 1.98;
-  head.castShadow = true;
-  const hat = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.38, 0.42, 0.25, 7),
-    mat(villagerCfg.collarColor || '#E6A83A')
-  );
-  hat.position.y = 2.38;
-  hat.castShadow = true;
+  const coatHex = villagerCfg.coatColor || '#7B6B9E';
+  const hatHex = villagerCfg.collarColor || '#E6A83A';
+  const parts = [
+    makePart(new THREE.CylinderGeometry(0.35, 0.45, 1.05, 8), coatHex, [0, 1.1, 0], [0, 0, 0], [1.05, 1, 0.8]),
+    makePart(new THREE.IcosahedronGeometry(0.36, 1), 0xF0C59D, [0, 1.96, 0]),
+    makePart(new THREE.IcosahedronGeometry(0.055, 0), 0xE2AE84, [0, 1.93, 0.35]),
+    makePart(new THREE.IcosahedronGeometry(0.048, 0), 0x2B1D12, [-0.13, 1.99, 0.31]),
+    makePart(new THREE.IcosahedronGeometry(0.048, 0), 0x2B1D12, [0.13, 1.99, 0.31]),
+    makePart(new THREE.CylinderGeometry(0.34, 0.42, 0.24, 8), hatHex, [0, 2.34, 0]),
+    makePart(new THREE.CylinderGeometry(0.5, 0.5, 0.06, 8), hatHex, [0, 2.23, 0])
+  ];
+  g.add(buildMergedMesh(parts, true, true));
 
   const legMat = mat(0x4F3826);
-  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.62, 0.24), legMat);
+  const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.11, 0.62, 6), legMat);
   legL.position.set(-0.18, 0.31, 0);
   const legR = legL.clone();
   legR.position.x = 0.18;
-  g.add(body, head, hat, legL, legR);
+  g.add(legL, legR);
 
   // Floating Name/Role Canvas Sprite
   const canvas = document.createElement('canvas');

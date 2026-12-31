@@ -1244,6 +1244,125 @@ body.touch-mode #interact-text {
   transform: scale(0.95);
 }
 
+/* ---------- Visual Crest, Breed Portraits, Goal Strip & Animated Gesture Hints ---------- */
+.title-crest {
+  width: 112px;
+  height: 112px;
+  object-fit: contain;
+  border-radius: 18px;
+  margin: 0 auto 4px;
+  display: block;
+  filter: drop-shadow(0 4px 10px rgba(56, 36, 20, 0.2));
+}
+
+.breed-portrait {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2.5px solid var(--timber);
+  background: var(--parchment);
+  flex-shrink: 0;
+  box-shadow: var(--shadow-sm);
+}
+
+.breed-portrait.lg {
+  width: 72px;
+  height: 72px;
+}
+
+.card-head-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.goal-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.goal-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
+  background: rgba(241, 232, 212, 0.85);
+  border: 1.5px solid rgba(94, 59, 30, 0.35);
+  color: var(--ink-soft);
+}
+
+.goal-step.done {
+  background: #DFF3E1;
+  border-color: var(--meadow);
+  color: #26562B;
+}
+
+.goal-step.active {
+  background: var(--amber-bright);
+  border: 2px solid var(--timber);
+  color: var(--timber-dark);
+  animation: gentleBob 1.6s ease-in-out infinite;
+}
+
+.goal-arrow {
+  opacity: 0.45;
+  font-size: 11px;
+}
+
+/* Animated Ghost Hand Gesture Cue inside Mini-Games */
+.gesture-hint {
+  position: absolute;
+  left: 50%;
+  top: 52%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  background: rgba(250, 246, 236, 0.92);
+  border: 2px solid var(--amber);
+  border-radius: 999px;
+  box-shadow: var(--shadow-soft);
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--timber-dark);
+}
+
+.gesture-hand {
+  font-size: 22px;
+  display: inline-block;
+}
+
+.gesture-hand.swipe {
+  animation: handSwipe 1.25s ease-in-out infinite;
+}
+
+.gesture-hand.pulse {
+  animation: handPulse 0.95s ease-in-out infinite;
+}
+
+@keyframes handSwipe {
+  0%, 100% { transform: translateX(-12px) rotate(-10deg); }
+  50% { transform: translateX(14px) rotate(10deg); }
+}
+
+@keyframes handPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.22); }
+}
+
 /* ---------- Compact Mobile Landscape Adaptations (Larger Ergonomic Touch Targets!) ---------- */
 @media (max-height: 500px), (max-width: 900px) {
   .hud {
@@ -1382,11 +1501,23 @@ body.touch-mode #interact-text {
     height: 48px;
   }
   .toast-stack {
-    top: calc(78px + var(--safe-top));
+    top: calc(88px + var(--safe-top));
     max-width: 260px;
   }
   .title-card {
-    padding: 14px 16px;
+    padding: 12px 14px;
+  }
+  .title-crest {
+    width: 72px;
+    height: 72px;
+  }
+  .breed-portrait {
+    width: 48px;
+    height: 48px;
+  }
+  .goal-step {
+    font-size: 11px;
+    padding: 2px 6px;
   }
   .title-subtitle {
     font-size: 12px;

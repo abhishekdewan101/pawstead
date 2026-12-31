@@ -71,6 +71,7 @@ export class ScrubPluckDodgeMiniGame {
       </div>
 
       <div class="bath-stage" id="bath-stage"></div>
+      <div class="gesture-hint" id="bath-gesture"><span class="gesture-hand swipe">🧽</span> Swipe Mud!</div>
 
       <div style="display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:auto;">
         <div class="bath-shake-pill hidden" id="bath-shake-pill"></div>
@@ -81,6 +82,7 @@ export class ScrubPluckDodgeMiniGame {
     `;
 
     this.stageEl = container.querySelector('#bath-stage');
+    this.gestureEl = container.querySelector('#bath-gesture');
     this.titleEl = container.querySelector('#bath-title');
     this.subEl = container.querySelector('#bath-sub');
     this.shakePill = container.querySelector('#bath-shake-pill');
@@ -205,6 +207,10 @@ export class ScrubPluckDodgeMiniGame {
     const hitRadius = this.hasDeluxeTub ? 58 : 48;
     // Distance-normalized progress so 60Hz phone touch matches 240Hz desktop mouse!
     const deltaProg = Math.min(34, moveDist * 0.85 * scrubBoost);
+    if (this.gestureEl && moveDist > 12) {
+      this.gestureEl.remove();
+      this.gestureEl = null;
+    }
 
     let cleanCount = 0;
     for (const spot of this.mudSpots) {
@@ -216,6 +222,10 @@ export class ScrubPluckDodgeMiniGame {
       const cx = r.left + r.width * 0.5;
       const cy = r.top + r.height * 0.5;
       if (Math.hypot(clientX - cx, clientY - cy) < hitRadius) {
+        if (this.gestureEl) {
+          this.gestureEl.remove();
+          this.gestureEl = null;
+        }
         spot.progress = Math.min(100, spot.progress + deltaProg);
         spot.el.style.transform = `translate(-50%, -50%) scale(${1 + (spot.progress / 100) * 0.16})`;
         if (this._scrubSoundCd <= 0) {
@@ -240,6 +250,10 @@ export class ScrubPluckDodgeMiniGame {
   }
 
   _startBurrPhase() {
+    if (this.gestureEl) {
+      this.gestureEl.remove();
+      this.gestureEl = null;
+    }
     this.phase = 'burrs';
     this.subEl.textContent =
       'Phase 2/3: Grab & SLOWLY pull each green burr outward! Pulling too fast makes them squirm.';

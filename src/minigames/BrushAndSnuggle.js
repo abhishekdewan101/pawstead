@@ -58,9 +58,11 @@ export class BrushAndSnuggleMiniGame {
       </div>
 
       <div class="bath-stage" id="bs-stage"></div>
+      <div class="gesture-hint" id="bs-gesture"><span class="gesture-hand swipe">🪥</span> Brush Golden Spots!</div>
     `;
 
     this.stageEl = container.querySelector('#bs-stage');
+    this.gestureEl = container.querySelector('#bs-gesture');
     this.subEl = container.querySelector('#bs-sub');
     this.pctEl = container.querySelector('#bs-pct');
     this.barEl = container.querySelector('#bs-bar');
@@ -130,6 +132,10 @@ export class BrushAndSnuggleMiniGame {
       this._lastPos = { x: clientX, y: clientY };
     }
     if (dist < 2) return;
+    if (this.gestureEl && dist > 10) {
+      this.gestureEl.remove();
+      this.gestureEl = null;
+    }
 
     // Check ticklish sensitive spots first
     for (const s of this.sensitives) {

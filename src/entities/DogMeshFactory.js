@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { makePart, buildMergedMesh } from '../engine/GeoBatcher.js';
+import { createContactShadowMesh } from '../engine/ProceduralTextures.js';
 
 function makeStatusSprite() {
   const canvas = document.createElement('canvas');
@@ -14,16 +15,16 @@ function makeStatusSprite() {
     depthTest: false
   });
   const sprite = new THREE.Sprite(spriteMat);
-  sprite.scale.set(2.1, 0.95, 1);
+  sprite.scale.set(2.0, 0.9, 1);
   sprite.visible = false;
   sprite.renderOrder = 20;
   return { sprite, canvas, ctx, tex, lastText: '' };
 }
 
 /**
- * Upgraded Parameterized Low-Poly Dog Rig (Merged-Per-Pivot for tiny draw-call footprint!)
- * Features silhouette-first proportions, tapered chests, rounded paws, glossy catchlight eyes,
- * angled expressive eyebrows, inner-ear pink accents, and rich breed-specific hero details.
+ * Sculpted Organic Low-Poly 6-Breed Dog Rig (Merged-Per-Pivot!)
+ * Uses faceted Icosahedrons & tapered Cylinders instead of sharp cubes so dogs look
+ * warm, plush, and handcrafted like the diorama reference & breed portraits.
  */
 export function createDogRig(breedConfig, options = {}) {
   const rootGroup = new THREE.Group();
@@ -35,80 +36,115 @@ export function createDogRig(breedConfig, options = {}) {
   const primaryHex = breedConfig.primaryColor;
   const secondaryHex = breedConfig.secondaryColor;
   const darkHex = 0x221912;
-  const torsoY = legLen + bH * 0.48;
+  const torsoY = legLen + bH * 0.46;
 
-  // --- 1. MERGED TORSO + COAT PATTERN + COLLAR/BANDANA ---
+  // Soft grounded AO contact shadow beneath paws
+  const contactShadow = createContactShadowMesh(bW * 0.85, bLen * 0.78);
+  rootGroup.add(contactShadow);
+
+  // --- 1. SCULPTED ORGANIC TORSO (Tapered Ribcage + Rounded Chest + Haunches) ---
   const bodyParts = [];
-  bodyParts.push(makePart(new THREE.BoxGeometry(bW, bH, bLen), primaryHex, [0, torsoY, 0]));
-  // Tapered cozy front chest puff & rounded rump
+  // Tapered main barrel torso
   bodyParts.push(
-    makePart(new THREE.BoxGeometry(bW * 0.88, bH * 0.88, bLen * 0.24), primaryHex, [0, torsoY - bH * 0.04, bLen * 0.44])
+    makePart(
+      new THREE.CylinderGeometry(bW * 0.52, bW * 0.46, bLen * 0.74, 7),
+      primaryHex,
+      [0, torsoY, 0],
+      [Math.PI / 2, 0, 0],
+      [1.0, 1.0, bH / bW]
+    )
+  );
+  // Sculpted rounded chest & haunch spheres (detail 1 icosahedron for crisp facets!)
+  bodyParts.push(
+    makePart(
+      new THREE.IcosahedronGeometry(bW * 0.54, 1),
+      primaryHex,
+      [0, torsoY + 0.02, bLen * 0.34],
+      [0, 0, 0],
+      [0.98, (bH / bW) * 0.96, 0.88]
+    )
   );
   bodyParts.push(
-    makePart(new THREE.BoxGeometry(bW * 0.86, bH * 0.84, bLen * 0.22), primaryHex, [0, torsoY - bH * 0.04, -bLen * 0.44])
+    makePart(
+      new THREE.IcosahedronGeometry(bW * 0.5, 1),
+      primaryHex,
+      [0, torsoY, -bLen * 0.34],
+      [0, 0, 0],
+      [0.96, (bH / bW) * 0.92, 0.86]
+    )
   );
 
-  // Breed-specific torso silhouettes & coat markings
+  // Breed-specific sculpted silhouettes & coat markings
   if (breedConfig.id === 'golden_mentor') {
-    // Feathered warm cream chest ruff
-    bodyParts.push(makePart(new THREE.DodecahedronGeometry(bW * 0.42, 0), 0xF7E3B0, [0, torsoY - 0.04, bLen * 0.48]));
+    bodyParts.push(
+      makePart(new THREE.IcosahedronGeometry(bW * 0.45, 1), 0xF7E3B0, [0, torsoY - 0.04, bLen * 0.46], [0, 0, 0], [0.92, 0.96, 0.75])
+    );
   } else if (breedConfig.id === 'corgi') {
-    // Big fluffy white chest puff + iconic fluffy white heart rump!
-    bodyParts.push(makePart(new THREE.DodecahedronGeometry(bW * 0.46, 0), secondaryHex, [0, torsoY - 0.04, bLen * 0.46]));
-    bodyParts.push(makePart(new THREE.DodecahedronGeometry(bW * 0.36, 0), secondaryHex, [-0.12, torsoY, -bLen * 0.48]));
-    bodyParts.push(makePart(new THREE.DodecahedronGeometry(bW * 0.36, 0), secondaryHex, [0.12, torsoY, -bLen * 0.48]));
+    // Plush white chest puff + iconic fluffy white heart rump!
+    bodyParts.push(
+      makePart(new THREE.IcosahedronGeometry(bW * 0.48, 1), secondaryHex, [0, torsoY - 0.04, bLen * 0.45], [0, 0, 0], [1.0, 0.94, 0.82])
+    );
+    bodyParts.push(makePart(new THREE.IcosahedronGeometry(bW * 0.34, 1), secondaryHex, [-0.12, torsoY, -bLen * 0.46]));
+    bodyParts.push(makePart(new THREE.IcosahedronGeometry(bW * 0.34, 1), secondaryHex, [0.12, torsoY, -bLen * 0.46]));
   } else if (breedConfig.id === 'arctic_husky') {
-    // Fluffy white neck ruff + dark saddle + white underbelly
-    bodyParts.push(makePart(new THREE.DodecahedronGeometry(bW * 0.48, 0), secondaryHex, [0, torsoY + 0.04, bLen * 0.46]));
-    bodyParts.push(makePart(new THREE.BoxGeometry(bW * 0.92, bH * 0.44, bLen * 0.92), secondaryHex, [0, torsoY - bH * 0.3, 0]));
+    bodyParts.push(
+      makePart(new THREE.IcosahedronGeometry(bW * 0.5, 1), secondaryHex, [0, torsoY + 0.04, bLen * 0.44], [0, 0, 0], [1.04, 0.92, 0.78])
+    );
+    bodyParts.push(
+      makePart(new THREE.CylinderGeometry(bW * 0.44, bW * 0.4, bLen * 0.74, 7), secondaryHex, [0, torsoY - bH * 0.24, 0], [Math.PI / 2, 0, 0], [0.98, 1.0, 0.55])
+    );
   } else if (breedConfig.id === 'spotted_mutt') {
-    // 8 crisp low-profile Dalmatian/Shepherd spots
     const spots = [
-      [bW * 0.49, torsoY + 0.08, 0.16, 0.13],
-      [-bW * 0.49, torsoY - 0.04, -0.18, 0.15],
-      [0.12, torsoY + bH * 0.49, -0.12, 0.16],
-      [-0.14, torsoY + bH * 0.49, 0.2, 0.13],
-      [bW * 0.49, torsoY - 0.1, -0.24, 0.11],
-      [-bW * 0.49, torsoY + 0.1, 0.24, 0.12],
-      [0.04, torsoY + bH * 0.49, -0.34, 0.12],
-      [bW * 0.49, torsoY + 0.12, -0.02, 0.1]
+      [bW * 0.46, torsoY + 0.06, 0.16, 0.13],
+      [-bW * 0.46, torsoY - 0.04, -0.18, 0.15],
+      [0.12, torsoY + bH * 0.44, -0.12, 0.16],
+      [-0.14, torsoY + bH * 0.44, 0.2, 0.13],
+      [bW * 0.44, torsoY - 0.08, -0.24, 0.11],
+      [-bW * 0.44, torsoY + 0.08, 0.24, 0.12]
     ];
     for (const [sx, sy, sz, sr] of spots) {
-      const flatTop = sy > torsoY + bH * 0.4;
+      const flatTop = sy > torsoY + bH * 0.36;
       bodyParts.push(
         makePart(
           new THREE.DodecahedronGeometry(sr, 0),
           secondaryHex,
           [sx, sy, sz],
           [0, 0, 0],
-          flatTop ? [1, 0.25, 1] : [0.25, 1, 1]
+          flatTop ? [1, 0.28, 1] : [0.28, 1, 1]
         )
       );
     }
   } else if (breedConfig.id === 'scruffy_terrier') {
-    // Tousled scruffy back ridge
-    bodyParts.push(makePart(new THREE.BoxGeometry(bW * 0.46, 0.12, bLen * 0.72), secondaryHex, [0, torsoY + bH * 0.5, 0]));
+    bodyParts.push(
+      makePart(new THREE.IcosahedronGeometry(bW * 0.32, 0), secondaryHex, [0, torsoY + bH * 0.38, 0.05], [0, 0, 0], [0.85, 0.55, 1.85])
+    );
   } else if (breedConfig.id === 'senior_pug') {
-    // Barrel chest puff
-    bodyParts.push(makePart(new THREE.BoxGeometry(bW * 1.04, bH * 0.82, bLen * 0.52), primaryHex, [0, torsoY - 0.02, bLen * 0.18]));
+    bodyParts.push(
+      makePart(new THREE.IcosahedronGeometry(bW * 0.56, 1), primaryHex, [0, torsoY - 0.02, bLen * 0.12], [0, 0, 0], [1.06, 0.92, 1.05])
+    );
   }
 
-  // Sculpted Mentor Red Bandana OR Villager Collar
+  // Sculpted Draped Crimson Mentor Bandana OR Villager Collar
   let gearBadge = null;
   if (breedConfig.accent === 'red_bandana' || options.isMentor) {
-    bodyParts.push(makePart(new THREE.BoxGeometry(bW * 1.08, 0.17, 0.2), 0xC73E3A, [0, torsoY + bH * 0.18, bLen * 0.47]));
-    bodyParts.push(makePart(new THREE.ConeGeometry(bW * 0.44, 0.44, 3), 0xC73E3A, [0, torsoY - 0.06, bLen * 0.56], [Math.PI, 0, 0]));
-    bodyParts.push(makePart(new THREE.DodecahedronGeometry(0.11, 0), 0x9E2B28, [0, torsoY + bH * 0.22, bLen * 0.36]));
+    bodyParts.push(
+      makePart(new THREE.TorusGeometry(bW * 0.45, 0.095, 5, 10), 0xC73E3A, [0, torsoY + bH * 0.18, bLen * 0.44], [0.35, 0, 0])
+    );
+    bodyParts.push(
+      makePart(new THREE.ConeGeometry(bW * 0.44, 0.46, 4), 0xC73E3A, [0, torsoY - 0.06, bLen * 0.58], [Math.PI, Math.PI / 4, 0], [1.0, 1.0, 0.45])
+    );
     gearBadge = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.12, 0),
+      new THREE.OctahedronGeometry(0.11, 0),
       new THREE.MeshStandardMaterial({ color: 0xFFCF70, flatShading: true, roughness: 0.35, metalness: 0.55 })
     );
-    gearBadge.position.set(0, torsoY - 0.02, bLen * 0.65);
+    gearBadge.position.set(0, torsoY - 0.02, bLen * 0.68);
     gearBadge.visible = false;
     bodyPivot.add(gearBadge);
   } else if (options.collarColor) {
-    bodyParts.push(makePart(new THREE.BoxGeometry(bW * 1.06, 0.16, 0.18), options.collarColor, [0, torsoY + bH * 0.16, bLen * 0.46]));
-    bodyParts.push(makePart(new THREE.OctahedronGeometry(0.09, 0), 0xFFCF70, [0, torsoY + 0.02, bLen * 0.55]));
+    bodyParts.push(
+      makePart(new THREE.TorusGeometry(bW * 0.44, 0.085, 5, 10), options.collarColor, [0, torsoY + bH * 0.18, bLen * 0.44], [0.35, 0, 0])
+    );
+    bodyParts.push(makePart(new THREE.OctahedronGeometry(0.085, 0), 0xFFCF70, [0, torsoY + 0.02, bLen * 0.58]));
   }
 
   const torsoMesh = buildMergedMesh(bodyParts, true, true);
@@ -117,11 +153,11 @@ export function createDogRig(breedConfig, options = {}) {
   // Mud Overlays (1 merged mesh toggled by hygiene < 60%)
   const mudParts = [];
   const mudCoords = [
-    [bW * 0.49, torsoY - 0.05, 0.18],
-    [-bW * 0.49, torsoY + 0.04, -0.15],
-    [0.06, torsoY + bH * 0.49, 0.02],
-    [bW * 0.45, torsoY - 0.12, -0.26],
-    [-bW * 0.45, torsoY - 0.08, 0.24]
+    [bW * 0.48, torsoY - 0.04, 0.18],
+    [-bW * 0.48, torsoY + 0.04, -0.15],
+    [0.06, torsoY + bH * 0.46, 0.02],
+    [bW * 0.44, torsoY - 0.12, -0.26],
+    [-bW * 0.44, torsoY - 0.08, 0.24]
   ];
   for (const [mx, my, mz] of mudCoords) {
     mudParts.push(makePart(new THREE.IcosahedronGeometry(0.14, 0), 0x5E3E22, [mx, my, mz]));
@@ -130,113 +166,134 @@ export function createDogRig(breedConfig, options = {}) {
   mudOverlaysGroup.visible = false;
   bodyPivot.add(mudOverlaysGroup);
 
-  // --- 2. MERGED HEAD (Cranium + Cheeks + Layered Snout + Catchlight Eyes + Eyebrows + Breed Face!) ---
+  // --- 2. SCULPTED HEAD (Domed Cranium + Rounded Muzzle + Soft Cheeks + Catchlight Eyes) ---
   const neckPivot = new THREE.Group();
-  neckPivot.position.set(0, torsoY + bH * 0.34, bLen * 0.44);
+  neckPivot.position.set(0, torsoY + bH * 0.34, bLen * 0.45);
   bodyPivot.add(neckPivot);
 
   const headGroup = new THREE.Group();
   neckPivot.add(headGroup);
 
-  const headSize = bW * 0.92;
+  const headR = bW * 0.54;
   const headParts = [];
-  headParts.push(makePart(new THREE.BoxGeometry(headSize, headSize * 0.88, headSize * 0.94), primaryHex, [0, headSize * 0.38, headSize * 0.18]));
+  // Domed faceted cranium
+  headParts.push(
+    makePart(new THREE.IcosahedronGeometry(headR, 1), primaryHex, [0, headR * 0.72, headR * 0.22], [0, 0, 0], [1.0, 0.92, 1.04])
+  );
   // Soft cheek puffs
   const cheekCol = breedConfig.id === 'arctic_husky' || breedConfig.id === 'corgi' ? secondaryHex : primaryHex;
-  headParts.push(makePart(new THREE.BoxGeometry(headSize * 1.08, headSize * 0.38, headSize * 0.48), cheekCol, [0, headSize * 0.24, headSize * 0.36]));
+  for (const sx of [-1, 1]) {
+    headParts.push(
+      makePart(new THREE.IcosahedronGeometry(headR * 0.46, 1), cheekCol, [sx * headR * 0.62, headR * 0.45, headR * 0.54], [0, 0, 0], [0.9, 0.78, 0.9])
+    );
+  }
 
-  // Layered snout
+  // Tapered rounded snout + cute pink smiling tongue accent on happy breeds!
   const snoutCol =
-    breedConfig.id === 'senior_pug'
+    breedConfig.id === 'senior_pug' || breedConfig.id === 'arctic_husky' || breedConfig.id === 'corgi'
       ? secondaryHex
-      : breedConfig.id === 'arctic_husky' || breedConfig.id === 'corgi'
+      : primaryHex;
+  const snoutLen = breedConfig.id === 'senior_pug' ? headR * 0.52 : headR * 0.92;
+  headParts.push(
+    makePart(
+      new THREE.CylinderGeometry(headR * 0.36, headR * 0.5, snoutLen, 7),
+      snoutCol,
+      [0, headR * 0.45, headR * 0.92 + snoutLen * 0.25],
+      [Math.PI / 2, 0, 0],
+      [1.06, 1.0, 0.8]
+    )
+  );
+  // Glossy dark rounded button nose
+  headParts.push(
+    makePart(
+      new THREE.IcosahedronGeometry(headR * 0.24, 1),
+      darkHex,
+      [0, headR * 0.58, headR * 0.92 + snoutLen * 0.74],
+      [0, 0, 0],
+      [1.15, 0.85, 0.85]
+    )
+  );
+
+  // Glossy Eyes with Bright White Specular Catchlights + Expressive Angled Eyebrows!
+  for (const ex of [-1, 1]) {
+    headParts.push(
+      makePart(new THREE.IcosahedronGeometry(0.072, 1), darkHex, [ex * headR * 0.48, headR * 0.84, headR * 0.98])
+    );
+    headParts.push(
+      makePart(new THREE.IcosahedronGeometry(0.025, 0), 0xFFFFFF, [ex * headR * 0.48 + 0.022, headR * 0.88, headR * 1.04])
+    );
+    const browCol =
+      breedConfig.id === 'scruffy_terrier' || breedConfig.id === 'arctic_husky'
         ? secondaryHex
         : primaryHex;
-  const snoutLen = breedConfig.id === 'senior_pug' ? headSize * 0.32 : headSize * 0.56;
-  headParts.push(
-    makePart(new THREE.BoxGeometry(headSize * 0.58, headSize * 0.42, snoutLen), snoutCol, [0, headSize * 0.22, headSize * 0.62 + snoutLen * 0.32])
-  );
-  // Glossy dark nose
-  headParts.push(
-    makePart(new THREE.DodecahedronGeometry(headSize * 0.15, 0), darkHex, [0, headSize * 0.34, headSize * 0.62 + snoutLen * 0.84])
-  );
-
-  // Expressive Eyes with White Specular Catchlight Dots + Eyebrow Tufts!
-  for (const ex of [-1, 1]) {
-    headParts.push(makePart(new THREE.BoxGeometry(0.1, 0.11, 0.06), darkHex, [ex * headSize * 0.27, headSize * 0.48, headSize * 0.65]));
-    headParts.push(makePart(new THREE.BoxGeometry(0.036, 0.036, 0.07), 0xFFFFFF, [ex * headSize * 0.27 + 0.02, headSize * 0.51, headSize * 0.66]));
-    const browCol = breedConfig.id === 'scruffy_terrier' ? secondaryHex : breedConfig.id === 'arctic_husky' ? secondaryHex : primaryHex;
     headParts.push(
-      makePart(new THREE.BoxGeometry(0.16, 0.06, 0.08), browCol, [ex * headSize * 0.27, headSize * 0.6, headSize * 0.64], [0, 0, ex * -0.18])
+      makePart(new THREE.BoxGeometry(0.15, 0.055, 0.07), browCol, [ex * headR * 0.48, headR * 1.02, headR * 0.96], [0, 0, ex * -0.2])
     );
   }
 
   // Breed facial hero accents
   if (breedConfig.id === 'scruffy_terrier') {
-    // Scruffy bearded mustache wedge!
-    headParts.push(makePart(new THREE.BoxGeometry(headSize * 0.66, headSize * 0.28, headSize * 0.42), secondaryHex, [0, headSize * 0.08, headSize * 0.72]));
+    headParts.push(
+      makePart(new THREE.IcosahedronGeometry(headR * 0.52, 0), secondaryHex, [0, headR * 0.24, headR * 1.06], [0, 0, 0], [1.22, 0.65, 0.78])
+    );
   } else if (breedConfig.id === 'senior_pug') {
-    // Wrinkled brow folds + frosted senior chin
-    headParts.push(makePart(new THREE.BoxGeometry(headSize * 0.56, 0.07, 0.08), secondaryHex, [0, headSize * 0.54, headSize * 0.66]));
-    headParts.push(makePart(new THREE.BoxGeometry(headSize * 0.46, 0.12, 0.22), 0xD2C8BA, [0, headSize * 0.05, headSize * 0.74]));
+    headParts.push(makePart(new THREE.BoxGeometry(headR * 0.95, 0.06, 0.07), secondaryHex, [0, headR * 0.95, headR * 1.02]));
+    headParts.push(makePart(new THREE.IcosahedronGeometry(headR * 0.36, 0), 0xD4CABC, [0, headR * 0.2, headR * 1.06], [0, 0, 0], [1.1, 0.45, 0.6]));
   } else if (breedConfig.id === 'arctic_husky') {
-    // Crisp white facial mask band recessed slightly behind eyes to prevent z-fighting
-    headParts.push(makePart(new THREE.BoxGeometry(headSize * 0.84, headSize * 0.44, 0.06), secondaryHex, [0, headSize * 0.36, headSize * 0.62]));
+    headParts.push(makePart(new THREE.IcosahedronGeometry(headR * 0.72, 1), secondaryHex, [0, headR * 0.56, headR * 0.64], [0, 0, 0], [1.15, 0.74, 0.52]));
   } else if (breedConfig.id === 'spotted_mutt') {
-    // Charming left eye patch!
-    headParts.push(makePart(new THREE.BoxGeometry(0.22, 0.22, 0.06), secondaryHex, [-headSize * 0.27, headSize * 0.48, headSize * 0.64]));
+    headParts.push(makePart(new THREE.IcosahedronGeometry(0.12, 0), secondaryHex, [-headR * 0.48, headR * 0.84, headR * 0.92], [0, 0, 0], [1.15, 1.15, 0.35]));
   }
 
   headGroup.add(buildMergedMesh(headParts, true, true));
 
-  // --- 3. EARS (With Inner-Ear Pink/Cream Inset Facets!) ---
+  // --- 3. SCULPTED EARS WITH INNER-EAR PINK FACETS ---
   const earPivotL = new THREE.Group();
   const earPivotR = new THREE.Group();
-  earPivotL.position.set(-headSize * 0.42, headSize * 0.78, headSize * 0.14);
-  earPivotR.position.set(headSize * 0.42, headSize * 0.78, headSize * 0.14);
+  earPivotL.position.set(-headR * 0.72, headR * 1.32, headR * 0.16);
+  earPivotR.position.set(headR * 0.72, headR * 1.32, headR * 0.16);
   const earHex =
     breedConfig.pattern === 'spotted' || breedConfig.pattern === 'mask'
       ? secondaryHex
       : primaryHex;
 
-  const makeEarMesh = () => {
+  const makeEarMesh = (side) => {
     const ep = [];
     if (breedConfig.earStyle === 'pointed') {
-      ep.push(makePart(new THREE.ConeGeometry(headSize * 0.26, headSize * 0.72, 4), earHex, [0, headSize * 0.3, 0]));
-      ep.push(makePart(new THREE.ConeGeometry(headSize * 0.14, headSize * 0.45, 3), 0xEFA8A8, [0, headSize * 0.24, headSize * 0.12]));
+      ep.push(makePart(new THREE.ConeGeometry(headR * 0.44, headR * 1.18, 5), earHex, [0, headR * 0.5, 0], [0, 0, side * -0.14], [1.0, 1.0, 0.65]));
+      ep.push(makePart(new THREE.ConeGeometry(headR * 0.24, headR * 0.74, 4), 0xF2A8A8, [0, headR * 0.42, headR * 0.15], [0, 0, side * -0.14], [1.0, 1.0, 0.45]));
     } else if (breedConfig.earStyle === 'button') {
-      ep.push(makePart(new THREE.BoxGeometry(headSize * 0.24, headSize * 0.38, headSize * 0.28), earHex, [0, -headSize * 0.04, 0], [0, 0, 0.25]));
+      ep.push(makePart(new THREE.IcosahedronGeometry(headR * 0.4, 1), earHex, [side * 0.04, -headR * 0.08, 0.04], [0, 0, side * 0.35], [0.6, 1.05, 0.78]));
     } else {
-      ep.push(makePart(new THREE.BoxGeometry(headSize * 0.2, headSize * 0.58, headSize * 0.35), earHex, [0, -headSize * 0.2, 0]));
+      // Soft plush floppy ears
+      ep.push(makePart(new THREE.IcosahedronGeometry(headR * 0.46, 1), earHex, [side * 0.06, -headR * 0.36, 0], [0, 0, side * 0.18], [0.48, 1.25, 0.78]));
     }
     return buildMergedMesh(ep, true, false);
   };
-  earPivotL.add(makeEarMesh());
-  earPivotR.add(makeEarMesh());
+  earPivotL.add(makeEarMesh(-1));
+  earPivotR.add(makeEarMesh(1));
   headGroup.add(earPivotL, earPivotR);
 
-  // --- 4. TAIL ---
+  // --- 4. SCULPTED TAIL ---
   const tailPivot = new THREE.Group();
-  tailPivot.position.set(0, torsoY + bH * 0.32, -bLen * 0.48);
+  tailPivot.position.set(0, torsoY + bH * 0.28, -bLen * 0.46);
   bodyPivot.add(tailPivot);
 
   const tailParts = [];
   if (breedConfig.tailStyle === 'stub') {
-    tailParts.push(makePart(new THREE.DodecahedronGeometry(0.15, 0), secondaryHex, [0, 0.08, -0.1]));
+    tailParts.push(makePart(new THREE.IcosahedronGeometry(0.15, 1), secondaryHex, [0, 0.08, -0.1]));
   } else if (breedConfig.tailStyle === 'curled') {
-    // Fluffy 3-segment curled spitz/pug tail!
-    tailParts.push(makePart(new THREE.DodecahedronGeometry(0.16, 0), secondaryHex, [0, 0.14, -0.12]));
-    tailParts.push(makePart(new THREE.DodecahedronGeometry(0.18, 0), secondaryHex, [0, 0.32, -0.08]));
-    tailParts.push(makePart(new THREE.DodecahedronGeometry(0.14, 0), primaryHex, [0, 0.34, 0.08]));
+    tailParts.push(makePart(new THREE.IcosahedronGeometry(0.16, 1), secondaryHex, [0, 0.14, -0.12]));
+    tailParts.push(makePart(new THREE.IcosahedronGeometry(0.18, 1), secondaryHex, [0, 0.32, -0.07]));
+    tailParts.push(makePart(new THREE.IcosahedronGeometry(0.14, 1), primaryHex, [0, 0.35, 0.09]));
   } else {
-    // Tapered feathered plume tail
-    tailParts.push(makePart(new THREE.BoxGeometry(0.16, 0.18, 0.42), primaryHex, [0, 0.12, -0.2], [0.48, 0, 0]));
-    tailParts.push(makePart(new THREE.ConeGeometry(0.13, 0.36, 5), secondaryHex, [0, 0.28, -0.44], [-1.1, 0, 0]));
+    tailParts.push(makePart(new THREE.CylinderGeometry(0.08, 0.11, 0.44, 6), primaryHex, [0, 0.16, -0.2], [1.0, 0, 0]));
+    tailParts.push(makePart(new THREE.IcosahedronGeometry(0.14, 1), secondaryHex, [0, 0.32, -0.44], [0, 0, 0], [0.85, 0.85, 1.35]));
   }
   tailPivot.add(buildMergedMesh(tailParts, true, false));
 
-  // --- 5. FOUR ARTICULATED LEGS WITH ROUNDED PAW CAPS ---
-  const legW = Math.max(0.14, bW * 0.26);
+  // --- 5. FOUR TAPERED LEGS WITH SOFT ROUNDED PAWS ---
+  const legR = Math.max(0.08, bW * 0.15);
   const legHex = breedConfig.pattern === 'tuxedo' || breedConfig.pattern === 'saddle' ? secondaryHex : primaryHex;
   const pawHex =
     breedConfig.id === 'corgi' || breedConfig.id === 'arctic_husky' ? secondaryHex : primaryHex;
@@ -245,16 +302,16 @@ export function createDogRig(breedConfig, options = {}) {
     const p = new THREE.Group();
     p.position.set(lx, legLen, lz);
     const lp = [
-      makePart(new THREE.BoxGeometry(legW, legLen, legW), legHex, [0, -legLen * 0.5, 0]),
-      makePart(new THREE.BoxGeometry(legW * 1.18, 0.12, legW * 1.38), pawHex, [0, -legLen + 0.06, legW * 0.16])
+      makePart(new THREE.CylinderGeometry(legR * 1.12, legR * 0.86, legLen, 6), legHex, [0, -legLen * 0.5, 0]),
+      makePart(new THREE.IcosahedronGeometry(legR * 1.24, 1), pawHex, [0, -legLen + 0.07, legR * 0.32], [0, 0, 0], [1.05, 0.65, 1.28])
     ];
     p.add(buildMergedMesh(lp, true, false));
     bodyPivot.add(p);
     return p;
   };
 
-  const legX = bW * 0.34;
-  const legZ = bLen * 0.34;
+  const legX = bW * 0.32;
+  const legZ = bLen * 0.32;
   const legPivotFL = makeLeg(-legX, legZ);
   const legPivotFR = makeLeg(legX, legZ);
   const legPivotBL = makeLeg(-legX, -legZ);
@@ -320,13 +377,24 @@ export function createDogRig(breedConfig, options = {}) {
   };
 }
 
+/**
+ * Procedural 60 FPS joint animation solver.
+ * Includes new `sniff_lead` (nose-to-ground active scent trot) and `look_back` (eager wait-for-player bounce)!
+ */
 export function updateDogRigAnimation(rig, dt, opts = {}) {
   const { speed = 0, pose = 'idle', mood = 0.7 } = opts;
   const damp = Math.min(1, dt * 11);
 
-  const wagHz = pose === 'play_bow' ? 14 : pose === 'tense' ? 1.5 : 2 + 9 * mood;
+  const wagHz =
+    pose === 'play_bow' || pose === 'look_back'
+      ? 14
+      : pose === 'sniff_lead'
+        ? 10
+        : pose === 'tense'
+          ? 1.5
+          : 2 + 9 * mood;
   rig.wagPhase += dt * wagHz * Math.PI * 2;
-  const wagAmp = pose === 'tense' ? 0.08 : pose === 'nap' ? 0.04 : 0.42;
+  const wagAmp = pose === 'tense' ? 0.08 : pose === 'nap' ? 0.04 : 0.45;
   rig.tailPivot.rotation.z = Math.sin(rig.wagPhase) * wagAmp;
 
   let targetBodyPitch = 0;
@@ -340,7 +408,27 @@ export function updateDogRigAnimation(rig, dt, opts = {}) {
   let targetBL = 0;
   let targetBR = 0;
 
-  if (pose === 'trot' || speed > 0.25) {
+  if (pose === 'sniff_lead') {
+    // Nose pitched down to grass while trotting eagerly along scent trail!
+    rig.animPhase += dt * (9.5 + speed * 1.4);
+    const swing = Math.sin(rig.animPhase) * 0.62;
+    targetFL = swing;
+    targetBR = swing;
+    targetFR = -swing;
+    targetBL = -swing;
+    targetBodyPitch = 0.16;
+    targetHeadPitch = 0.56;
+    targetHeadRoll = Math.sin(rig.animPhase * 0.6) * 0.18;
+    targetEarX = 0.36;
+    targetBodyY = Math.abs(Math.sin(rig.animPhase)) * 0.1;
+  } else if (pose === 'look_back') {
+    // Stops, looks back eagerly at player with playful inviting hop!
+    rig.animPhase += dt * 7.5;
+    targetBodyY = Math.max(0, Math.sin(rig.animPhase)) * 0.12;
+    targetHeadRoll = 0.28;
+    targetEarX = 0.36;
+    targetTailX = 0.25;
+  } else if (pose === 'trot' || speed > 0.25) {
     rig.animPhase += dt * (8.5 + speed * 1.35);
     const swing = Math.sin(rig.animPhase) * 0.65;
     targetFL = swing;
@@ -358,10 +446,12 @@ export function updateDogRigAnimation(rig, dt, opts = {}) {
     targetHeadPitch = -0.35;
     targetEarX = 0.3;
   } else if (pose === 'point_whimper') {
+    // Low crouched point cueing the player to sneak!
+    targetBodyY = -0.1;
     targetFL = -0.9;
     targetEarX = 0.42;
-    targetHeadPitch = -0.08;
-    targetTailX = 0.2;
+    targetHeadPitch = -0.06;
+    targetTailX = 0.22;
   } else if (pose === 'sit') {
     targetBodyPitch = -0.34;
     targetBodyY = -0.12;

@@ -151,46 +151,72 @@ export class HUD {
     this.elCompassTrack.innerHTML = html;
   }
 
+  _setObjectiveHtml(html) {
+    if (this._lastObjHtml === html) return;
+    this._lastObjHtml = html;
+    if (html) {
+      this.elObjective.innerHTML = html;
+      this.elObjective.classList.remove('hidden');
+    } else {
+      this.elObjective.innerHTML = '';
+      this.elObjective.classList.add('hidden');
+    }
+  }
+
   _updateObjective(state, leashedRescue, villagerManager) {
-    let text = '';
     const mName = state.mentorDog.name;
 
     if (leashedRescue) {
-      text = `🐾 Lead ${leashedRescue.dogData.name} south back through the Sanctuary Adoption Gate!`;
-    } else if (state.pendingBuildItem) {
-      text = `🔨 Return to your Sanctuary Yard & press [B] / Build to place ${state.pendingBuildItem.name}!`;
-    } else if (state.day === 1) {
-      if (state.day1Beat === 0) {
-        text = `💛 Welcome to Pawstead! Walk up to ${mName} and press [E] / Tap to pet your Mentor Dog.`;
-      } else if (state.day1Beat === 1) {
-        text = `🥐 Barnaby is at the North Gate with Pip for Daycare! Greet him, then try Bowl Balance at the Meal Bench.`;
-      } else if (state.day1Beat === 2) {
-        text = `👂 Walk north out the Gate — listen for gentle whimpers, watch amber ripples & ${mName}'s pointing paw! Sneak [Shift] to rescue!`;
-      } else if (state.day1Beat === 3) {
-        text = `🫧 Your rescued stray is muddy! Head to the Wash Tub (SW corner of yard) for Scrub, Pluck & Dodge.`;
-      } else if (state.day1Beat === 4) {
-        text = `🔔 Head to the Training Lawn ring to run Lead & Mirror with ${mName} and cure a street habit!`;
-      } else if (state.daycare?.droppedOff && !state.daycare.pickedUp && villagerManager.daycareVisitor) {
-        text = `🪙 Barnaby is back at the Gate to pick up Pip (+${state.daycare.payout}c)! Then visit Willowbrook Village East or Sleep at Cabin.`;
-      } else {
-        text = `🏘️ Explore Willowbrook Village (East), forage in Whispering Woods, or Sleep at your Cabin porch!`;
-      }
-    } else if (state.daycare?.droppedOff && !state.daycare.pickedUp && villagerManager.daycareVisitor?.isPickup) {
-      text = `🪙 ${state.daycare.villagerName} is at the Adoption Gate to pick up ${state.daycare.dog.name} (+${state.daycare.payout}c)!`;
-    } else if (villagerManager.rescueDropoffVisitor) {
-      const rv = villagerManager.rescueDropoffVisitor;
-      text = `🐕 ${rv.villager.name} brought a found stray (${rv.dogData.name}) to your Adoption Gate!`;
-    } else if (villagerManager.adoptionVisitors.length > 0) {
-      text = `💌 Villager adopters are waiting at your Adoption Gate!`;
-    } else if (state.timeOfDay >= 19 * 60) {
-      text = `🌙 Evening lanterns are glowing! Head to your Cabin porch to sleep and view the Daily Ledger.`;
+      this._setObjectiveHtml(
+        `<span class="goal-strip"><span class="goal-step active">🐾 Lead ${leashedRescue.dogData.name} → 🏡 Gate</span></span>`
+      );
+      return;
     }
 
-    if (text) {
-      this.elObjective.textContent = text;
-      this.elObjective.classList.remove('hidden');
-    } else {
-      this.elObjective.classList.add('hidden');
+    if (state.pendingBuildItem) {
+      this._setObjectiveHtml(
+        `<span class="goal-strip"><span class="goal-step active">🔨 Place ${state.pendingBuildItem.name} in Yard</span></span>`
+      );
+      return;
     }
+
+    if (state.day === 1 && state.day1Beat < 5) {
+      const steps = [
+        { icon: '💛', label: mName, idx: 0 },
+        { icon: '🥐', label: 'Pip & Meal', idx: 1 },
+        { icon: '🐾', label: 'Follow Scent', idx: 2 },
+        { icon: '🫧', label: 'Bath', idx: 3 },
+        { icon: '🔔', label: 'Train', idx: 4 }
+      ];
+      const html = steps
+        .map((st, i) => {
+          const cls =
+            state.day1Beat > st.idx
+              ? 'done'
+              : state.day1Beat === st.idx
+                ? 'active'
+                : '';
+          const mark = state.day1Beat > st.idx ? '✓' : st.icon;
+          return `<span class="goal-step ${cls}">${mark} ${st.label}</span>${i < steps.length - 1 ? '<span class="goal-arrow">›</span>' : ''}`;
+        })
+        .join('');
+      this._setObjectiveHtml(`<span class="goal-strip">${html}</span>`);
+      return;
+    }
+
+    let badge = '';
+    if (villagerManager.rescueDropoffVisitor) {
+      badge = `🐕 Found Stray at Gate!`;
+    } else if (state.daycare?.droppedOff && !state.daycare.pickedUp && villagerManager.daycareVisitor?.isPickup) {
+      badge = `🪙 Daycare Pickup at Gate (+${state.daycare.payout}c)`;
+    } else if (villagerManager.adoptionVisitors.length > 0) {
+      badge = `💌 Adopters at Gate!`;
+    } else if (state.timeOfDay >= 19 * 60) {
+      badge = `🌙 Lantern Dusk · Rest at Cabin`;
+    }
+
+    this._setObjectiveHtml(
+      badge ? `<span class="goal-strip"><span class="goal-step active">${badge}</span></span>` : ''
+    );
   }
 }

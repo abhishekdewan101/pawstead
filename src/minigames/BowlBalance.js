@@ -80,7 +80,9 @@ export class BowlBalanceMiniGame {
         <button class="action-btn danger" id="bb-cancel" type="button">✕ Exit</button>
       </div>
 
-      <div style="flex:1;pointer-events:none;"></div>
+      <div style="flex:1;pointer-events:none;position:relative;">
+        <div class="gesture-hint" id="bb-gesture"><span class="gesture-hand pulse">👇</span> Hold Pour → Release in Green!</div>
+      </div>
 
       <div class="mg-panel scale-gauge-card">
         <div class="meter-label">
@@ -118,6 +120,7 @@ export class BowlBalanceMiniGame {
     this.statusEl = container.querySelector('#bb-status');
     this.needleEl = container.querySelector('#bb-needle');
     this.pourBtn = container.querySelector('#bb-pour');
+    this.gestureEl = container.querySelector('#bb-gesture');
     this.serveBtn = container.querySelector('#bb-serve');
 
     container.querySelector('#bb-cancel').addEventListener('click', () => this.onCancel());
@@ -251,6 +254,10 @@ export class BowlBalanceMiniGame {
     }
 
     const isPouring = (this.buttonPouring || this.spacePouring) && !this.pourLocked;
+    if (isPouring && this.gestureEl) {
+      this.gestureEl.remove();
+      this.gestureEl = null;
+    }
     if (isPouring) {
       this.currentGrams = Math.min(this.maxGrams, this.currentGrams + 82 * dt);
       this._tickSound -= dt;

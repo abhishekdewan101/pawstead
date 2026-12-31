@@ -5,6 +5,7 @@ import { CollisionGrid } from './engine/CollisionGrid.js';
 import { InputManager } from './engine/InputManager.js';
 import { SpatialAudio } from './engine/SpatialAudio.js';
 import { FeedbackFX } from './engine/FeedbackFX.js';
+import { WorldSignifiers } from './engine/WorldSignifiers.js';
 
 import { LANDMARKS, dist2D, getTerrainHeight, mapToWorld } from './world/WorldCoords.js';
 import { DayNightCycle } from './world/DayNightCycle.js';
@@ -94,6 +95,7 @@ class PawsteadGame {
 
     // Gameplay Systems
     this.feedbackFX = new FeedbackFX(this.scene);
+    this.worldSignifiers = new WorldSignifiers(this.scene);
     this.economy = new EconomySystem(this.gameData);
     this.builder = new SanctuaryBuilder(this.scene, this.buildingFactory, this.spatialAudio);
     this.fetchBall = new BankShotFetch(this.scene, this.spatialAudio, this.buildingFactory, this.feedbackFX);
@@ -280,6 +282,10 @@ class PawsteadGame {
         this.spatialAudio.playBark(true);
         if (this.state.day === 1 && this.state.day1Beat === 0) {
           this.state.day1Beat = 1;
+          // Smooth 2-second visual camera glide to Barnaby & Pip waiting at the Adoption Gate!
+          if (this.villagerManager.daycareVisitor) {
+            this.cameraRig.playCameraBeat(this.villagerManager.daycareVisitor.pos, 2.0);
+          }
         }
       }
     });
@@ -484,7 +490,10 @@ class PawsteadGame {
             this.hud.toast(
               `🥐 ${dc.dog.name} joined the yard for Daycare! Prep a meal at the Meal Bench (pickup at 16:30 for +${dc.payout}c).`
             );
-            if (this.state.day === 1 && this.state.day1Beat < 1) this.state.day1Beat = 1;
+            if (this.state.day === 1 && this.state.day1Beat <= 1) {
+              this.state.day1Beat = 1;
+              this.cameraRig.playCameraBeat(LANDMARKS.mealBench, 1.9);
+            }
             SaveSystem.save(this.state);
           }
         };
@@ -806,6 +815,9 @@ class PawsteadGame {
           this.hud.toast(`💛 ${this.state.mentorDog.name} wags happily—ready to track strays!`);
           if (this.state.day === 1 && this.state.day1Beat === 0) {
             this.state.day1Beat = 1;
+            if (this.villagerManager.daycareVisitor) {
+              this.cameraRig.playCameraBeat(this.villagerManager.daycareVisitor.pos, 2.0);
+            }
           }
         }
       };
@@ -996,6 +1008,8 @@ class PawsteadGame {
         );
         if (this.state.day === 1 && this.state.day1Beat === 3) {
           this.state.day1Beat = 4;
+          // Smooth camera glide to the sparkling Training Lawn!
+          this.cameraRig.playCameraBeat(LANDMARKS.trainingLawn, 1.9);
         }
         SaveSystem.save(this.state);
       });
@@ -1365,6 +1379,8 @@ class PawsteadGame {
         );
         if (this.state.day === 1 && this.state.day1Beat < 3) {
           this.state.day1Beat = 3;
+          // Smooth camera glide to the bubbling Wash Tub!
+          this.cameraRig.playCameraBeat(LANDMARKS.washTub, 2.0);
         }
         SaveSystem.save(this.state);
       }
@@ -1383,22 +1399,41 @@ class PawsteadGame {
 
     const nearestStray = this.strayManager.getNearestStray(this.player.position);
     const activeQuestTarget = this.villagerManager.getActiveQuestTarget(this.state);
+    const nearestTreasureForage = this.forageSystem.getNearestTreasure(this.player.position, 18);
 
     this.dogAI.update(dt, {
       playerPos: this.player.position,
       gameState: this.state,
       nearestStray,
       activeQuestTarget,
+      nearestTreasureForage,
       fetchBall: this.fetchBall,
       inMiniGame: this.miniGameHost.isActive
     });
 
+    const hadDropoff = !!this.villagerManager.rescueDropoffVisitor;
+    const hadAdopters = this.villagerManager.adoptionVisitors.length > 0;
     this.villagerManager.update(
       dt,
       this.state,
       this.economy,
       this.strayManager,
       (msg, kind) => this.hud.toast(msg, kind)
+    );
+    if (!hadDropoff && this.villagerManager.rescueDropoffVisitor) {
+      this.cameraRig.playCameraBeat(this.villagerManager.rescueDropoffVisitor.pos, 2.0);
+    } else if (!hadAdopters && this.villagerManager.adoptionVisitors.length > 0) {
+      this.cameraRig.playCameraBeat(LANDMARKS.adoptionGate, 2.0);
+    }
+
+    this.worldSignifiers.update(
+      dt,
+      this.state,
+      this.player.position,
+      this.dogAI,
+      this.strayManager,
+      this.villagerManager,
+      this.miniGameHost.isActive
     );
 
     // Bank-Shot Fetch aim preview & physics update

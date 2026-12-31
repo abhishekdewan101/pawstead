@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { getTerrainHeight, mapToWorld } from '../world/WorldCoords.js';
 import { makePart, buildMergedMesh } from '../engine/GeoBatcher.js';
+import { createContactShadowMesh } from '../engine/ProceduralTextures.js';
 
 /**
- * Upgraded Cozy Low-Poly Caretaker Rig (01_sanctuary_diorama_reference.png):
- * Yellow knit beanie + pom-pom, rosy cheeks & eye catchlights, green overalls
- * with shoulder straps & brass buttons, cozy brown field satchel, rounded boots!
+ * Sculpted Cozy Low-Poly Caretaker Rig (rounded faceted silhouette + soft contact shadow!):
+ * Tapered flannel shirt & green overalls, brass buttons, field satchel, rounded head with
+ * tiny nose, rosy cheeks & catchlight eyes, knit yellow beanie + pom-pom, rounded boots.
  */
 export class PlayerController {
   constructor(scene, collisionGrid) {
@@ -31,43 +32,43 @@ export class PlayerController {
   }
 
   _buildRig() {
-    // 1 single merged mesh for Torso + Head + Beanie + Straps + Satchel!
-    const parts = [];
-    const box = (x, y, z) => new THREE.BoxGeometry(x, y, z);
+    this.group.add(createContactShadowMesh(0.65, 0.65));
 
-    // Flannel shirt + Green Overalls + Straps + Brass Buttons
-    parts.push(makePart(box(0.76, 0.86, 0.48), 0xC45C46, [0, 1.15, 0]));
-    parts.push(makePart(box(0.79, 0.56, 0.52), 0x4E8349, [0, 0.96, 0]));
-    for (const sx of [-0.22, 0.22]) {
-      parts.push(makePart(box(0.14, 0.44, 0.53), 0x4E8349, [sx, 1.36, 0]));
-      parts.push(makePart(new THREE.OctahedronGeometry(0.055, 0), 0xE8B93C, [sx, 1.24, 0.28]));
+    const parts = [];
+    // Tapered rounded torso (flannel + green overalls)
+    parts.push(makePart(new THREE.CylinderGeometry(0.36, 0.42, 0.86, 8), 0xC45C46, [0, 1.15, 0], [0, 0, 0], [1.05, 1, 0.78]));
+    parts.push(makePart(new THREE.CylinderGeometry(0.41, 0.44, 0.54, 8), 0x4E8349, [0, 0.96, 0], [0, 0, 0], [1.06, 1, 0.82]));
+    for (const sx of [-0.19, 0.19]) {
+      parts.push(makePart(new THREE.BoxGeometry(0.13, 0.44, 0.56), 0x4E8349, [sx, 1.36, 0]));
+      parts.push(makePart(new THREE.OctahedronGeometry(0.055, 0), 0xE8B93C, [sx, 1.24, 0.31]));
     }
     // Cozy brown field satchel on back
-    parts.push(makePart(box(0.56, 0.54, 0.24), 0x8C5835, [0, 1.15, -0.34]));
-    parts.push(makePart(box(0.58, 0.16, 0.26), 0x6F4626, [0, 1.34, -0.34]));
+    parts.push(makePart(new THREE.BoxGeometry(0.54, 0.52, 0.24), 0x8C5835, [0, 1.16, -0.36]));
+    parts.push(makePart(new THREE.BoxGeometry(0.56, 0.16, 0.26), 0x6F4626, [0, 1.34, -0.36]));
 
-    // Head + Rosy Cheeks + Catchlight Eyes
-    parts.push(makePart(box(0.68, 0.66, 0.64), 0xF0C59D, [0, 1.94, 0]));
-    for (const ex of [-0.15, 0.15]) {
-      parts.push(makePart(box(0.09, 0.1, 0.06), 0x2B1D12, [ex, 1.97, 0.32]));
-      parts.push(makePart(box(0.03, 0.03, 0.07), 0xFFFFFF, [ex + 0.02, 2.0, 0.33]));
-      parts.push(makePart(box(0.11, 0.07, 0.05), 0xE88F84, [ex * 1.45, 1.86, 0.32]));
+    // Rounded sculpted head + tiny nose + rosy cheeks + glossy catchlight eyes
+    parts.push(makePart(new THREE.IcosahedronGeometry(0.39, 1), 0xF0C59D, [0, 1.94, 0], [0, 0, 0], [1.0, 0.96, 0.96]));
+    parts.push(makePart(new THREE.IcosahedronGeometry(0.06, 0), 0xE4AE84, [0, 1.91, 0.38]));
+    for (const ex of [-0.14, 0.14]) {
+      parts.push(makePart(new THREE.IcosahedronGeometry(0.055, 1), 0x2B1D12, [ex, 1.98, 0.34]));
+      parts.push(makePart(new THREE.IcosahedronGeometry(0.02, 0), 0xFFFFFF, [ex + 0.018, 2.0, 0.38]));
+      parts.push(makePart(new THREE.IcosahedronGeometry(0.065, 0), 0xE88F84, [ex * 1.55, 1.87, 0.32], [0, 0, 0], [1.1, 0.65, 0.45]));
     }
 
-    // Yellow Knit Beanie + Ribbed Brim + Cute Pom-Pom!
-    parts.push(makePart(new THREE.DodecahedronGeometry(0.45, 0), 0xE8B93C, [0, 2.34, 0], [0, 0, 0], [1.05, 0.8, 1.02]));
-    parts.push(makePart(new THREE.CylinderGeometry(0.42, 0.43, 0.17, 8), 0xD4A12D, [0, 2.2, 0]));
-    parts.push(makePart(new THREE.DodecahedronGeometry(0.14, 0), 0xF5D25B, [0, 2.68, -0.04]));
+    // Yellow Knit Beanie + Ribbed Cuff + Fluffy Pom-Pom
+    parts.push(makePart(new THREE.IcosahedronGeometry(0.43, 1), 0xE8B93C, [0, 2.28, -0.02], [0, 0, 0], [1.04, 0.78, 1.02]));
+    parts.push(makePart(new THREE.TorusGeometry(0.37, 0.085, 5, 10), 0xD4A12D, [0, 2.15, 0], [Math.PI / 2, 0, 0]));
+    parts.push(makePart(new THREE.IcosahedronGeometry(0.14, 1), 0xF5D25B, [0, 2.62, -0.05]));
 
     this.bodyRoot.add(buildMergedMesh(parts, true, true));
 
-    // Articulated Limbs (with hands & brown work boots!)
+    // Tapered cylindrical limbs with rounded hands & cozy leather boots
     const makeArm = (px) => {
       const p = new THREE.Group();
       p.position.set(px, 1.5, 0);
       const lp = [
-        makePart(box(0.22, 0.54, 0.22), 0xC45C46, [0, -0.27, 0]),
-        makePart(box(0.2, 0.18, 0.2), 0xF0C59D, [0, -0.62, 0])
+        makePart(new THREE.CylinderGeometry(0.11, 0.1, 0.54, 6), 0xC45C46, [0, -0.27, 0]),
+        makePart(new THREE.IcosahedronGeometry(0.11, 1), 0xF0C59D, [0, -0.58, 0])
       ];
       p.add(buildMergedMesh(lp, true, false));
       this.bodyRoot.add(p);
@@ -78,18 +79,18 @@ export class PlayerController {
       const p = new THREE.Group();
       p.position.set(px, 0.72, 0);
       const lp = [
-        makePart(box(0.26, 0.52, 0.28), 0x4E8349, [0, -0.26, 0]),
-        makePart(box(0.28, 0.22, 0.36), 0x6F4626, [0, -0.61, 0.05])
+        makePart(new THREE.CylinderGeometry(0.14, 0.12, 0.52, 6), 0x4E8349, [0, -0.26, 0]),
+        makePart(new THREE.IcosahedronGeometry(0.16, 1), 0x6F4626, [0, -0.6, 0.06], [0, 0, 0], [0.95, 0.75, 1.28])
       ];
       p.add(buildMergedMesh(lp, true, false));
       this.bodyRoot.add(p);
       return p;
     };
 
-    this.armL = makeArm(-0.5);
-    this.armR = makeArm(0.5);
-    this.legL = makeLeg(-0.2);
-    this.legR = makeLeg(0.2);
+    this.armL = makeArm(-0.47);
+    this.armR = makeArm(0.47);
+    this.legL = makeLeg(-0.19);
+    this.legR = makeLeg(0.19);
 
     this.crouchRing = new THREE.Mesh(
       new THREE.RingGeometry(0.8, 1.02, 20),
