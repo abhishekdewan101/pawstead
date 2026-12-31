@@ -16,9 +16,11 @@ export class ScrubPluckDodgeMiniGame {
     this.feedbackFX = ctx.feedbackFX;
     this.dogAI = ctx.dogAI;
     this.dogEnt = ctx.dogEnt;
+    this.gameState = ctx.gameState || null;
     this.hasDeluxeTub = ctx.hasDeluxeTub;
     this.touchMode = ctx.touchMode;
 
+    this.showingTutorial = this.gameState ? !this.gameState.bathTaught : false;
     this.phase = 'scrub';
     this.mudSpots = [];
     this.burrs = [];
@@ -27,7 +29,8 @@ export class ScrubPluckDodgeMiniGame {
     this._squirmTimer = null;
     this.shakesRemaining = 2;
     this.shakeState = 'wait';
-    this.shakeTimer = 1.05;
+    this.shakeDuration = 1.05;
+    this.shakeTimer = this.shakeDuration;
     this.blocksHit = 0;
     this._scrubSoundCd = 0;
     this._lastScrubPos = null;
@@ -53,6 +56,18 @@ export class ScrubPluckDodgeMiniGame {
     );
 
     this._buildUI(container);
+    if (!this.showingTutorial) {
+      this._spawnMudPhase();
+    }
+  }
+
+  _dismissTutorial() {
+    if (!this.showingTutorial) return;
+    this.showingTutorial = false;
+    if (this.gameState) this.gameState.bathTaught = true;
+    this.tutCard?.remove();
+    this.gestureEl?.classList.remove('hidden');
+    this.spatialAudio?.playPop(640);
     this._spawnMudPhase();
   }
 
@@ -63,15 +78,42 @@ export class ScrubPluckDodgeMiniGame {
 
     container.innerHTML = `
       <div class="mg-top-bar">
-        <div class="mg-panel">
-          <h3 class="mg-title" id="bath-title">🫧 Scrub, Pluck & Dodge — ${this.dogEnt.dog.name}</h3>
-          <p class="mg-sub" id="bath-sub">Phase 1/3: Sweep cursor or finger over all 5 mud spots to lather suds!</p>
+        <div class="mg-panel" style="display:flex;align-items:center;gap:10px;">
+          <img class="breed-portrait" src="./portraits/${this.dogEnt.dog.breedId || 'scruffy_terrier'}.png" alt="${this.dogEnt.dog.name}" />
+          <div>
+            <h3 class="mg-title" id="bath-title">🫧 Bath Time — ${this.dogEnt.dog.name}</h3>
+            <p class="mg-sub" id="bath-sub">Step 1/3: Swipe over all 5 mud spots to lather suds!</p>
+          </div>
         </div>
         <button class="action-btn danger" id="bath-cancel" type="button">✕ Exit</button>
       </div>
 
+      <div style="display:flex;justify-content:center;pointer-events:none;">
+        <div class="mood-cue-banner curious hidden" id="bath-cue-banner">
+          <div class="mood-cue-text" id="bath-cue-text">🫧 Rinsing...</div>
+          <div class="mood-cue-bar-wrap"><div class="mood-cue-bar" id="bath-cue-bar" style="width:100%;"></div></div>
+        </div>
+      </div>
+
       <div class="bath-stage" id="bath-stage"></div>
-      <div class="gesture-hint" id="bath-gesture"><span class="gesture-hand swipe">🧽</span> Swipe Mud!</div>
+      <div class="gesture-hint ${this.showingTutorial ? 'hidden' : ''}" id="bath-gesture"><span class="gesture-hand swipe">🧽</span> Swipe Mud!</div>
+
+      ${
+        this.showingTutorial
+          ? `<div class="onboarding-card rt-tutorial-card" id="bath-tut-card">
+              <img class="breed-portrait lg" src="./portraits/${this.dogEnt.dog.breedId || 'scruffy_terrier'}.png" alt="${this.dogEnt.dog.name}" />
+              <div class="onboarding-body">
+                <h3>🫧 How Bath Time Works!</h3>
+                <div class="cue-compare-row bath-3">
+                  <div class="cue-box good"><strong>🟤 1. Scrub Mud</strong><span>Swipe all 5 spots!</span></div>
+                  <div class="cue-box warn"><strong>✳ 2. Slow Burrs</strong><span>Grab & pull gently!</span></div>
+                  <div class="cue-box info"><strong>🛡️ 3. Towel Shield</strong><span>Tap ONLY on green 💦 SHAKE!</span></div>
+                </div>
+              </div>
+              <button class="action-btn primary large" id="bath-tut-go" type="button">🫧 Start Bath!</button>
+            </div>`
+          : ''
+      }
 
       <div style="display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:auto;">
         <div class="bath-shake-pill hidden" id="bath-shake-pill"></div>
@@ -83,15 +125,21 @@ export class ScrubPluckDodgeMiniGame {
 
     this.stageEl = container.querySelector('#bath-stage');
     this.gestureEl = container.querySelector('#bath-gesture');
+    this.tutCard = container.querySelector('#bath-tut-card');
+    this.cueBanner = container.querySelector('#bath-cue-banner');
+    this.cueText = container.querySelector('#bath-cue-text');
+    this.cueBar = container.querySelector('#bath-cue-bar');
     this.titleEl = container.querySelector('#bath-title');
     this.subEl = container.querySelector('#bath-sub');
     this.shakePill = container.querySelector('#bath-shake-pill');
     this.towelBtn = container.querySelector('#bath-towel-btn');
 
     container.querySelector('#bath-cancel').addEventListener('click', () => this.onCancel());
+    container.querySelector('#bath-tut-go')?.addEventListener('click', () => this._dismissTutorial());
     this.towelBtn.addEventListener('click', () => this._triggerTowelShield());
 
     this._onPointerMove = (e) => {
+      if (this.showingTutorial) return;
       if (this.phase === 'scrub') {
         this._handleScrubMove(e.clientX, e.clientY);
       } else if (
@@ -117,6 +165,7 @@ export class ScrubPluckDodgeMiniGame {
     };
 
     this.stageEl.addEventListener('pointerdown', (e) => {
+      if (this.showingTutorial) return;
       if (this.phase === 'scrub') {
         this._lastScrubPos = { x: e.clientX, y: e.clientY };
         this._handleScrubMove(e.clientX, e.clientY, 16);
@@ -250,14 +299,19 @@ export class ScrubPluckDodgeMiniGame {
   }
 
   _startBurrPhase() {
-    if (this.gestureEl) {
-      this.gestureEl.remove();
-      this.gestureEl = null;
-    }
     this.phase = 'burrs';
     this.subEl.textContent =
-      'Phase 2/3: Grab & SLOWLY pull each green burr outward! Pulling too fast makes them squirm.';
+      'Step 2/3: Grab & SLOWLY pull each green burr outward! Pulling too fast makes them squirm.';
     this.stageEl.innerHTML = '';
+    if (this.cueBanner) {
+      this.cueBanner.className = 'mood-cue-banner curious';
+      this.cueText.textContent = '🐢 Grab Burr & Pull SLOWLY Outward!';
+      this.cueBar.style.width = '100%';
+    }
+    if (this.gestureEl) {
+      this.gestureEl.innerHTML = '<span class="gesture-hand swipe">🤏</span> Pull Burr Slowly!';
+      this.gestureEl.classList.remove('hidden');
+    }
 
     const [bLen, bH, bW] = this.dogEnt.rig.breedConfig.bodyScale;
     const torsoY = this.dogEnt.rig.breedConfig.legLength + bH * 0.55;
@@ -328,16 +382,32 @@ export class ScrubPluckDodgeMiniGame {
       this.dogEnt.overridePose = 'squirm';
       this.spatialAudio?.playSoftError();
       this.subEl.textContent = '😬 Too fast! Slide gently and slowly so the burr pops right out.';
+      if (this.cueBanner) {
+        this.cueBanner.className = 'mood-cue-banner tense';
+        this.cueText.textContent = '⚡ TOO FAST! Slide Gently & Slowly!';
+      }
       clearTimeout(this._squirmTimer);
       this._squirmTimer = setTimeout(() => {
         if (this.dogEnt.overridePose === 'squirm') this.dogEnt.overridePose = 'idle';
         b.el.classList.remove('too-fast');
-      }, 300);
+        if (this.phase === 'burrs' && this.cueBanner) {
+          this.cueBanner.className = 'mood-cue-banner curious';
+          this.cueText.textContent = '🐢 Gentle Pull — Keep Going!';
+        }
+      }, 360);
     } else if (dist > 1.2) {
+      if (this.gestureEl) {
+        this.gestureEl.classList.add('hidden');
+      }
       b.progress = Math.min(100, b.progress + dist * 0.8);
       b.pullOffsetX = Math.max(-42, Math.min(42, b.pullOffsetX + dx * 0.45));
       b.pullOffsetY = Math.max(-42, Math.min(42, b.pullOffsetY + dy * 0.45));
       b.el.textContent = `${Math.round(b.progress)}%`;
+      if (this.cueBanner && this.phase === 'burrs') {
+        this.cueBanner.className = 'mood-cue-banner curious';
+        this.cueText.textContent = `🐢 Gentle Pull ✓ (${Math.round(b.progress)}%)`;
+        this.cueBar.style.width = `${Math.round(b.progress)}%`;
+      }
       if (b.progress >= 100) {
         b.removed = true;
         b.el.remove();
@@ -355,27 +425,47 @@ export class ScrubPluckDodgeMiniGame {
   _startRinsePhase() {
     this.phase = 'rinse';
     this.stageEl.innerHTML = '';
-    this.towelBtn.classList.remove('hidden');
+    this.gestureEl?.classList.add('hidden');
+    this.towelBtn.classList.remove('hidden', 'coach-pulse', 'primary');
+    this.towelBtn.classList.add('amber');
     this.towelBtn.disabled = false;
+    this.towelBtn.textContent = '⏳ Wait for Wet Shake...';
     this.subEl.textContent =
-      'Phase 3/3: Rinsing! Watch the dog’s ears twitch, then raise the Towel Shield on beat!';
+      'Step 3/3: Wait for the dog’s ears to twitch, then tap Towel Shield right on the GREEN SHAKE cue!';
+    if (this.cueBanner) {
+      this.cueBanner.className = 'mood-cue-banner wait';
+      this.cueText.textContent = '🫧 Rinsing... Hold Your Towel!';
+      this.cueBar.style.width = '100%';
+    }
     this.spatialAudio?.playSplash();
     this.shakesRemaining = 2;
     this.shakeState = 'wait';
-    this.shakeTimer = 1.0;
+    this.shakeDuration = 1.05;
+    this.shakeTimer = this.shakeDuration;
   }
 
   _triggerTowelShield() {
     if (this.phase !== 'rinse') return;
-    if (this.shakeState === 'window' || (this.shakeState === 'telegraph' && this.shakeTimer < 0.22)) {
+    if (this.shakeState === 'window' || (this.shakeState === 'telegraph' && this.shakeTimer < 0.25)) {
       this.blocksHit++;
+      this.towelBtn.classList.remove('coach-pulse');
       this.spatialAudio?.playChime([523.25, 783.99, 1046.5], 0.06);
       this.feedbackFX?.spawnBurst(this.dogEnt.rig.rootGroup.position, 0xFFCF70, 10, 2.0);
-      this._showShakePill('🛡️ Perfect Towel Block! Sparkling Clean!');
+      this.dogEnt.rig.setStatusLabel('🛡️ Blocked!', 'rgba(220, 248, 224, 0.96)');
+      if (this.cueBanner) {
+        this.cueBanner.className = 'mood-cue-banner curious';
+        this.cueText.textContent = '🛡️ PERFECT TOWEL BLOCK! Sparkling Clean!';
+        this.cueBar.style.width = '100%';
+      }
+      this._showShakePill('🛡️ Perfect Towel Block!');
       this._advanceShake();
-    } else if (this.shakeState === 'telegraph') {
+    } else if (this.shakeState === 'telegraph' || this.shakeState === 'wait') {
       this.spatialAudio?.playSoftError();
-      this._showShakePill('⏳ Hold a beat — tap right on the WET SHAKE cue!');
+      if (this.cueBanner) {
+        this.cueBanner.className = 'mood-cue-banner tense';
+        this.cueText.textContent = '⏳ Too Early! Wait for GREEN 💦 SHAKE NOW!';
+      }
+      this._showShakePill('⏳ Wait for the GREEN 💦 SHAKE cue!');
     }
   }
 
@@ -408,46 +498,93 @@ export class ScrubPluckDodgeMiniGame {
       }, 900);
     } else {
       this.shakeState = 'cooldown';
-      this.shakeTimer = 1.0;
+      this.shakeDuration = 1.0;
+      this.shakeTimer = this.shakeDuration;
+      this.towelBtn.classList.remove('coach-pulse', 'primary');
+      this.towelBtn.classList.add('amber');
+      this.towelBtn.textContent = '⏳ Wait for Next Shake...';
     }
   }
 
   handleAction(actionName) {
-    if (actionName === 'space' && this.phase === 'rinse') {
-      this._triggerTowelShield();
-      return true;
+    if (actionName === 'space') {
+      if (this.showingTutorial) {
+        this._dismissTutorial();
+        return true;
+      }
+      if (this.phase === 'rinse') {
+        this._triggerTowelShield();
+        return true;
+      }
     }
     return false;
   }
 
   update(dt) {
     if (this._scrubSoundCd > 0) this._scrubSoundCd -= dt;
+    if (this.showingTutorial) return;
     if (this.phase === 'scrub' || this.phase === 'burrs') {
       this._syncProjectedTargets();
     }
 
     if (this.phase === 'rinse') {
       this.shakeTimer -= dt;
+      if (this.cueBar && this.shakeDuration > 0 && this.shakeState !== 'cooldown') {
+        const pct = Math.max(0, Math.min(100, (this.shakeTimer / this.shakeDuration) * 100));
+        this.cueBar.style.width = `${pct.toFixed(1)}%`;
+      }
+
       if (this.shakeState === 'wait' && this.shakeTimer <= 0) {
         this.shakeState = 'telegraph';
-        this.shakeTimer = 0.8;
+        this.shakeDuration = 0.85;
+        this.shakeTimer = this.shakeDuration;
         this.dogEnt.overridePose = 'shake_telegraph';
+        this.dogEnt.rig.setStatusLabel('👀 Ears Twitch!', 'rgba(255, 240, 192, 0.96)');
         this.spatialAudio?.playPop(420);
-        this._showShakePill('👀 Ear-Twitch Telegraph... Get Ready!');
+        if (this.cueBanner) {
+          this.cueBanner.className = 'mood-cue-banner warn';
+          this.cueText.textContent = '👀 EARS TWITCHING... GET READY!';
+        }
+        this.towelBtn.textContent = '👀 Get Ready...';
+        this._showShakePill('👀 Ear-Twitch Telegraph — Get Ready!');
       } else if (this.shakeState === 'telegraph' && this.shakeTimer <= 0) {
         this.shakeState = 'window';
-        this.shakeTimer = this.hasDeluxeTub ? 0.72 : 0.56;
+        this.shakeDuration = this.hasDeluxeTub ? 0.98 : 0.82;
+        this.shakeTimer = this.shakeDuration;
+        this.dogEnt.rig.setStatusLabel('💦 SHAKE NOW!', 'rgba(218, 252, 222, 0.98)');
         this.spatialAudio?.playSplash();
-        this._showShakePill('💦 WET SHAKE! Raise Towel Shield NOW!');
+        if (this.cueBanner) {
+          this.cueBanner.className = 'mood-cue-banner curious';
+          this.cueText.textContent = '🛡️ WET SHAKE NOW!! TAP TOWEL SHIELD!';
+        }
+        this.towelBtn.classList.remove('amber');
+        this.towelBtn.classList.add('primary', 'coach-pulse');
+        this.towelBtn.textContent = this.touchMode
+          ? '🛡️ TAP TOWEL SHIELD NOW!!'
+          : '🛡️ RAISE TOWEL SHIELD! [Space]';
+        this._showShakePill('💦 WET SHAKE! Tap Towel Shield NOW!');
       } else if (this.shakeState === 'window' && this.shakeTimer <= 0) {
+        this.towelBtn.classList.remove('coach-pulse', 'primary');
+        this.towelBtn.classList.add('amber');
         this.cameraRig.triggerShake(0.22, 0.22);
         this.spatialAudio?.playSplash();
+        this.dogEnt.rig.setStatusLabel('💦 Splash!', 'rgba(220, 240, 255, 0.96)');
+        if (this.cueBanner) {
+          this.cueBanner.className = 'mood-cue-banner tense';
+          this.cueText.textContent = '💦 Splashed! Watch for the next shake!';
+        }
         this._showShakePill('💦 Whoa—Splashed! Still getting clean!');
         this._advanceShake();
       } else if (this.shakeState === 'cooldown' && this.shakeTimer <= 0) {
         this._showShakePill('');
+        this.dogEnt.rig.setStatusLabel('');
+        if (this.cueBanner) {
+          this.cueBanner.className = 'mood-cue-banner wait';
+          this.cueText.textContent = '🫧 Rinsing... Hold Your Towel!';
+        }
         this.shakeState = 'wait';
-        this.shakeTimer = 0.85;
+        this.shakeDuration = 0.85;
+        this.shakeTimer = this.shakeDuration;
       }
     }
   }
@@ -464,6 +601,7 @@ export class ScrubPluckDodgeMiniGame {
     window.removeEventListener('pointercancel', this._onPointerUp);
     this.dogEnt.overridePos = null;
     this.dogEnt.overridePose = null;
+    this.dogEnt.rig.setStatusLabel('');
     // Step dog cleanly out onto dry grass beside the Wash Tub so it never remains stuck inside tub collider!
     const w = LANDMARKS.washTub;
     const outX = w.x + 2.6;

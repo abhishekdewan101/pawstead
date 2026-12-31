@@ -1414,6 +1414,7 @@ class PawsteadGame {
     });
 
     this.miniGameHost.start(mg, (res) => {
+      SaveSystem.save(this.state);
       if (!res || res.outcome === 'cancelled') return;
 
       if (res.outcome === 'marked_den') {
@@ -1464,6 +1465,7 @@ class PawsteadGame {
         feedbackFX: this.feedbackFX,
         dogAI: this.dogAI,
         dogEnt: ent,
+        gameState: this.state,
         hasDeluxeTub: hasUpgrade(this.state, 'deluxe_wash_tub'),
         touchMode: this.input.touchMode
       });

@@ -1741,6 +1741,139 @@ body.touch-mode #interact-text {
   animation: gentleBob 0.85s ease-in-out infinite;
 }
 
+/* ---------- Read & Toss Prominent Curious vs Tense Visual Cue Banner ---------- */
+.mood-cue-banner {
+  margin-top: 6px;
+  padding: 7px 16px 8px;
+  border-radius: 16px;
+  border: 3px solid var(--timber);
+  box-shadow: 0 6px 18px rgba(32, 18, 8, 0.28);
+  text-align: center;
+  min-width: min(320px, 82vw);
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+}
+
+.mood-cue-banner.curious {
+  background: rgba(226, 248, 228, 0.96);
+  border-color: #2E7D36;
+  color: #1B4F21;
+}
+
+.mood-cue-banner.tense {
+  background: rgba(255, 228, 224, 0.98);
+  border-color: #C93B2F;
+  color: #7D1B14;
+  animation: tenseShake 0.42s ease-in-out infinite;
+}
+
+.mood-cue-banner.warn {
+  background: rgba(255, 244, 206, 0.98);
+  border-color: #D4881C;
+  color: #6B3E06;
+}
+
+.mood-cue-banner.wait {
+  background: rgba(232, 244, 252, 0.96);
+  border-color: #4682A8;
+  color: #1F4A66;
+}
+
+.mood-cue-banner.warn .mood-cue-bar {
+  background: linear-gradient(90deg, #E69A24, #FFD366);
+}
+
+.mood-cue-banner.wait .mood-cue-bar {
+  background: linear-gradient(90deg, #5A9BC2, #9AD5F5);
+}
+
+.mood-cue-text {
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.2px;
+}
+
+.mood-cue-bar-wrap {
+  margin-top: 5px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(56, 36, 20, 0.16);
+  overflow: hidden;
+}
+
+.mood-cue-bar {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.08s linear;
+}
+
+.mood-cue-banner.curious .mood-cue-bar {
+  background: linear-gradient(90deg, #43A047, #7AE07E);
+}
+
+.mood-cue-banner.tense .mood-cue-bar {
+  background: linear-gradient(90deg, #D94336, #FF8A7A);
+}
+
+@keyframes tenseShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-3px); }
+  75% { transform: translateX(3px); }
+}
+
+.rt-tutorial-card {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(640px, 94vw);
+  z-index: 45;
+}
+
+.cue-compare-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(120px, 1fr));
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.cue-compare-row.bath-3 {
+  grid-template-columns: repeat(3, minmax(100px, 1fr));
+}
+
+.cue-box.warn {
+  background: #FFF4D6;
+  border-color: #D4881C;
+  color: #6B3E06;
+}
+
+.cue-box.info {
+  background: #E4F2FA;
+  border-color: #4682A8;
+  color: #1E4D6B;
+}
+
+.cue-box {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 9px;
+  border-radius: 10px;
+  border: 2px solid var(--timber-light);
+  font-size: 12px;
+}
+
+.cue-box.good {
+  background: #E2F6E4;
+  border-color: #3C9444;
+  color: #1F5424;
+}
+
+.cue-box.bad {
+  background: #FDE4E1;
+  border-color: #D4473B;
+  color: #822018;
+}
+
 /* ---------- Compact Mobile Landscape Adaptations (Larger Ergonomic Touch Targets!) ---------- */
 @media (max-height: 500px), (max-width: 900px) {
   .hud {
@@ -1835,7 +1968,7 @@ body.touch-mode #interact-text {
     font-size: 11.5px;
   }
   .mentor-submenu {
-    grid-template-columns: repeat(4, minmax(110px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
     gap: 6px;
     max-width: 96vw;
   }
@@ -1932,5 +2065,26 @@ body.touch-mode #interact-text {
   .snout-bubble {
     font-size: 11px;
     padding: 2px 7px;
+  }
+  .mood-cue-banner {
+    margin-top: 3px;
+    padding: 4px 12px 5px;
+    min-width: min(260px, 80vw);
+  }
+  .mood-cue-text {
+    font-size: 12.5px;
+  }
+  .rt-tutorial-card {
+    padding: 8px 10px;
+    gap: 8px;
+    bottom: 4px;
+  }
+  .rt-tutorial-card .breed-portrait.lg {
+    width: 48px;
+    height: 48px;
+  }
+  .cue-box {
+    padding: 4px 6px;
+    font-size: 11px;
   }
 }

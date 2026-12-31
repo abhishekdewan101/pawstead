@@ -28,7 +28,10 @@ export class ReadAndTossMiniGame {
     this.calm = this.stray.preTrust || 0;
     this.startle = 0;
     this.moodPhase = 'curious';
-    this.moodTimer = 3.5;
+    this.moodDuration = 3.8;
+    this.moodTimer = this.moodDuration;
+    this.showingTutorial = !this.gameState.readAndTossTaught;
+    this._pulseTime = 0;
 
     this.mentorMenuOpen = false;
     this.mentorCooldown = 0;
@@ -123,6 +126,20 @@ export class ReadAndTossMiniGame {
     this.redRing.position.set(sp.x, y + 0.02, sp.z);
     this.worldGroup.add(this.redRing);
 
+    // Unmistakable 3D Mood Halo pulsing right around the stray dog (Green = Curious, Red = Tense!)
+    this.moodHalo = new THREE.Mesh(
+      new THREE.RingGeometry(1.15, 1.58, 28),
+      new THREE.MeshBasicMaterial({
+        color: 0x6EE076,
+        transparent: true,
+        opacity: 0.78,
+        side: THREE.DoubleSide
+      })
+    );
+    this.moodHalo.rotation.x = -Math.PI / 2;
+    this.moodHalo.position.set(sp.x, y + 0.05, sp.z);
+    this.worldGroup.add(this.moodHalo);
+
     this.reticle = new THREE.Mesh(
       new THREE.RingGeometry(0.45, 0.72, 18),
       new THREE.MeshBasicMaterial({ color: 0x77E07B, side: THREE.DoubleSide })
@@ -132,9 +149,9 @@ export class ReadAndTossMiniGame {
 
     this.arcDots = [];
     const dotGeo = new THREE.SphereGeometry(0.11, 6, 6);
-    const dotMat = new THREE.MeshBasicMaterial({ color: 0xFAF6EC });
+    this.arcDotMat = new THREE.MeshBasicMaterial({ color: 0xFAF6EC });
     for (let i = 0; i < 16; i++) {
-      const m = new THREE.Mesh(dotGeo, dotMat);
+      const m = new THREE.Mesh(dotGeo, this.arcDotMat);
       this.worldGroup.add(m);
       this.arcDots.push(m);
     }
@@ -173,8 +190,31 @@ export class ReadAndTossMiniGame {
         <button class="action-btn danger" id="rt-cancel" type="button">✕ Back</button>
       </div>
 
-      <div style="flex:1;pointer-events:none;position:relative;">
-        <div class="gesture-hint" id="rt-gesture"><span class="gesture-hand swipe">👆</span> Drag into Green Ring!</div>
+      <div style="flex:1;pointer-events:none;position:relative;display:flex;flex-direction:column;align-items:center;">
+        <!-- Prominent Visual Mood Cue Banner + Countdown Bar (Curious vs Tense at a glance!) -->
+        <div class="mood-cue-banner curious ${this.showingTutorial ? 'hidden' : ''}" id="rt-mood-banner">
+          <div class="mood-cue-text" id="rt-mood-banner-text">💚 CURIOUS · Toss into the Green Ring!</div>
+          <div class="mood-cue-bar-wrap"><div class="mood-cue-bar" id="rt-mood-bar" style="width:100%;"></div></div>
+        </div>
+
+        <div class="gesture-hint ${this.showingTutorial ? 'hidden' : ''}" id="rt-gesture"><span class="gesture-hand swipe">👆</span> Drag into Green Ring!</div>
+
+        <!-- First-Rescue Visual Side-by-Side Cue Intro Card -->
+        ${
+          this.showingTutorial
+            ? `<div class="onboarding-card rt-tutorial-card" id="rt-tut-card">
+                <img class="breed-portrait lg" src="./portraits/${this.stray.dogData.breedId || 'scruffy_terrier'}.png" alt="${this.stray.dogData.name}" />
+                <div class="onboarding-body">
+                  <h3>👀 Watch ${this.stray.dogData.name}'s Mood Ring!</h3>
+                  <div class="cue-compare-row">
+                    <div class="cue-box good"><strong>💚 CURIOUS (Green)</strong><span>Safe! Toss treats into the Green Ring!</span></div>
+                    <div class="cue-box bad"><strong>❗ TENSE (Red)</strong><span>Hold your toss — wait or tap <strong>${mName} Calm</strong>!</span></div>
+                  </div>
+                </div>
+                <button class="action-btn primary large" id="rt-tut-go" type="button">🦴 Got It — Coax ${this.stray.dogData.name}!</button>
+              </div>`
+            : ''
+        }
       </div>
 
       <div style="display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;">
@@ -214,6 +254,10 @@ export class ReadAndTossMiniGame {
     this._ui.startleVal = container.querySelector('#rt-startle-val');
     this._ui.startleBar = container.querySelector('#rt-startle-bar');
     this._ui.moodTag = container.querySelector('#rt-mood-tag');
+    this._ui.moodBanner = container.querySelector('#rt-mood-banner');
+    this._ui.moodBannerText = container.querySelector('#rt-mood-banner-text');
+    this._ui.moodBar = container.querySelector('#rt-mood-bar');
+    this._ui.tutCard = container.querySelector('#rt-tut-card');
     this._ui.hint = container.querySelector('#rt-hint');
     this._ui.gesture = container.querySelector('#rt-gesture');
     this._ui.submenu = container.querySelector('#rt-mentor-submenu');
@@ -226,6 +270,7 @@ export class ReadAndTossMiniGame {
     this._ui.mmSnackLabel = container.querySelector('#mm-snack-label');
 
     container.querySelector('#rt-cancel').addEventListener('click', () => this.onCancel());
+    container.querySelector('#rt-tut-go')?.addEventListener('click', () => this._dismissTutorial());
     this._ui.mentorToggle.addEventListener('click', () => this._toggleMentorMenu());
     this._ui.tossBtn.addEventListener('click', () => this.tossTreat());
 
@@ -236,6 +281,7 @@ export class ReadAndTossMiniGame {
   }
 
   _toggleMentorMenu() {
+    if (this.showingTutorial) return;
     this.mentorMenuOpen = !this.mentorMenuOpen;
     this._ui.submenu.classList.toggle('hidden', !this.mentorMenuOpen);
     this._syncUI();
@@ -271,6 +317,22 @@ export class ReadAndTossMiniGame {
     return 'crumb';
   }
 
+  _dismissTutorial() {
+    if (!this.showingTutorial) return;
+    this.showingTutorial = false;
+    this.gameState.readAndTossTaught = true;
+    this._ui.tutCard?.remove();
+    this._ui.moodBanner?.classList.remove('hidden');
+    this._ui.gesture?.classList.remove('hidden');
+    if (this.reticle) this.reticle.visible = true;
+    for (const d of this.arcDots) d.visible = true;
+    this.moodPhase = 'curious';
+    this.moodDuration = 4.2;
+    this.moodTimer = this.moodDuration;
+    this.spatialAudio?.playChime([523.25, 659.25], 0.055);
+    this._syncUI();
+  }
+
   _dismissGesture() {
     if (this._ui.gesture) {
       this._ui.gesture.remove();
@@ -279,7 +341,7 @@ export class ReadAndTossMiniGame {
   }
 
   useMentorMove(moveId) {
-    if (this._done || this.mentorCooldown > 0) return;
+    if (this._done || this.showingTutorial || this.mentorCooldown > 0) return;
     this._dismissGesture();
     const mName = this.gameState.mentorDog.name;
 
@@ -295,7 +357,8 @@ export class ReadAndTossMiniGame {
       this.calm = Math.min(100, this.calm + 26);
       this.startle = Math.max(0, this.startle - 14);
       this.moodPhase = 'curious';
-      this.moodTimer = 4.2;
+      this.moodDuration = 4.2;
+      this.moodTimer = this.moodDuration;
       this.spatialAudio?.playChime([523.25, 659.25, 880], 0.06);
       this.feedbackFX?.spawnBurst(this.dogAI.mentorPos, 0xFFCF70, 10, 2.0);
       this.feedbackFX?.spawnPopup(this.dogAI.mentorPos, `🌼 ${mName} shared ${snack}! +26%`, '#26562B');
@@ -306,7 +369,8 @@ export class ReadAndTossMiniGame {
       this.startle = Math.max(0, this.startle - 24);
       this.calm = Math.min(100, this.calm + 8);
       this.moodPhase = 'curious';
-      this.moodTimer = 4.5;
+      this.moodDuration = 4.5;
+      this.moodTimer = this.moodDuration;
       this.spatialAudio?.playPop(440);
       this.feedbackFX?.spawnBurst(this.dogAI.mentorPos, 0xA8D5E5, 8, 1.5);
       this.feedbackFX?.spawnPopup(this.dogAI.mentorPos, '😌 Calm Sigh! -24% Startle', '#235370');
@@ -329,7 +393,8 @@ export class ReadAndTossMiniGame {
       this.calm = Math.min(100, this.calm + 14);
       this.startle = Math.max(0, this.startle - 10);
       this.moodPhase = 'curious';
-      this.moodTimer = 4.0;
+      this.moodDuration = 4.0;
+      this.moodTimer = this.moodDuration;
       this.spatialAudio?.playBark(true);
       this.feedbackFX?.spawnBurst(this.dogAI.mentorPos, 0xFFCF70, 9, 1.8);
       this.feedbackFX?.spawnPopup(this.dogAI.mentorPos, '🐾 Play-Bow! +14%', '#5E3B1E');
@@ -352,7 +417,7 @@ export class ReadAndTossMiniGame {
   }
 
   tossTreat() {
-    if (this._done || this.activeTreat || this.strayVisitState) return;
+    if (this._done || this.showingTutorial || this.activeTreat || this.strayVisitState) return;
     this._dismissGesture();
 
     const treatType = this._availableTreatType();
@@ -470,10 +535,32 @@ export class ReadAndTossMiniGame {
 
     if (this.moodPhase === 'curious') {
       this._ui.moodTag.className = 'tag good';
-      this._ui.moodTag.textContent = '🐕 Curious — Toss Now!';
+      this._ui.moodTag.textContent = '💚 Curious — Toss!';
+      if (this._ui.moodBanner) {
+        this._ui.moodBanner.className = 'mood-cue-banner curious';
+        this._ui.moodBannerText.textContent = '💚 CURIOUS · Toss into the Green Ring!';
+      }
+      this.stray.rig.setStatusLabel('💚 Curious!', 'rgba(220, 248, 224, 0.96)');
+      if (this.greenRing) {
+        this.greenRing.material.color.setHex(0x5DB863);
+        this.greenRing.material.opacity = 0.44;
+      }
+      if (this.moodHalo) this.moodHalo.material.color.setHex(0x6EE076);
+      if (this.arcDotMat) this.arcDotMat.color.setHex(0xFAF6EC);
     } else {
       this._ui.moodTag.className = 'tag bad';
-      this._ui.moodTag.textContent = '⚠️ Tense — Calm or Wait!';
+      this._ui.moodTag.textContent = '❗ Tense — Wait!';
+      if (this._ui.moodBanner) {
+        this._ui.moodBanner.className = 'mood-cue-banner tense';
+        this._ui.moodBannerText.textContent = `❗ TENSE · Hold Toss — Wait or Use ${this.gameState.mentorDog.name} Calm!`;
+      }
+      this.stray.rig.setStatusLabel('❗ TENSE — WAIT!', 'rgba(255, 222, 218, 0.98)');
+      if (this.greenRing) {
+        this.greenRing.material.color.setHex(0xC96C52);
+        this.greenRing.material.opacity = 0.2;
+      }
+      if (this.moodHalo) this.moodHalo.material.color.setHex(0xF04E42);
+      if (this.arcDotMat) this.arcDotMat.color.setHex(0xFF9A8B);
     }
 
     const inv = this.gameState.inventory;
@@ -481,14 +568,21 @@ export class ReadAndTossMiniGame {
       (inv.chamomileChews || 0) + (inv.jerkyTreats || 0) + (inv.homemadeBiscuits || 0);
     const keyToss = this.touchMode ? '' : ' [Space]';
     const treatLabel = (inv.chamomileChews || 0) > 0 ? '🌼 Chamomile Chew' : '🦴 Toss Treat';
-    this._ui.tossBtn.textContent =
-      treatsLeft > 0 ? `${treatLabel} (${treatsLeft})${keyToss}` : `🦴 Pocket Crumb${keyToss}`;
+    if (this.moodPhase === 'tense') {
+      this._ui.tossBtn.className = 'action-btn danger large';
+      this._ui.tossBtn.textContent = `✋ Wait — Tense!${keyToss}`;
+    } else {
+      this._ui.tossBtn.className = 'action-btn primary large';
+      this._ui.tossBtn.textContent =
+        treatsLeft > 0 ? `${treatLabel} (${treatsLeft})${keyToss}` : `🦴 Pocket Crumb${keyToss}`;
+    }
 
     const mName = this.gameState.mentorDog.name;
     const onCd = this.mentorCooldown > 0;
     const snackCount = this._forageSnackCount();
 
-    this._ui.mentorToggle.disabled = onCd;
+    this._ui.mentorToggle.disabled = onCd || this.showingTutorial;
+    this._ui.mentorToggle.classList.toggle('coach-pulse', !onCd && !this.showingTutorial && this.moodPhase === 'tense');
     this._ui.mentorToggle.textContent = onCd
       ? `🐾 ${mName} Ready in ${Math.ceil(this.mentorCooldown)}s`
       : `🐾 ${mName} Calm ${this.mentorMenuOpen ? '▴' : '▾'}`;
@@ -501,6 +595,13 @@ export class ReadAndTossMiniGame {
   }
 
   handleAction(actionName, payload) {
+    if (this.showingTutorial) {
+      if (actionName === 'space') {
+        this._dismissTutorial();
+        return true;
+      }
+      return true;
+    }
     if (actionName === 'mentorCue') {
       this.useMentorMove('play_bow');
       return true;
@@ -573,6 +674,32 @@ export class ReadAndTossMiniGame {
   }
 
   update(dt, input) {
+    this._pulseTime += dt;
+
+    // Live pulsing 3D Mood Halo & Spook Ring visual telegraph (always visible!)
+    if (this.moodHalo) {
+      const s =
+        this.moodPhase === 'tense'
+          ? 1.0 + Math.sin(this._pulseTime * 11) * 0.22
+          : 1.0 + Math.sin(this._pulseTime * 4) * 0.08;
+      this.moodHalo.scale.set(s, s, 1);
+      this.moodHalo.position.x = this.stray.rig.rootGroup.position.x;
+      this.moodHalo.position.z = this.stray.rig.rootGroup.position.z;
+    }
+    if (this.redRing) {
+      this.redRing.material.opacity =
+        this.moodPhase === 'tense'
+          ? 0.44 + Math.sin(this._pulseTime * 10) * 0.16
+          : 0.26;
+    }
+
+    if (this.showingTutorial) {
+      if (this.reticle) this.reticle.visible = false;
+      for (const d of this.arcDots) d.visible = false;
+      updateDogRigAnimation(this.stray.rig, dt, { speed: 0, pose: 'curious', mood: 0.5 });
+      return;
+    }
+
     if (this.mentorCooldown > 0) {
       this.mentorCooldown = Math.max(0, this.mentorCooldown - dt);
       const sec = Math.ceil(this.mentorCooldown);
@@ -597,11 +724,23 @@ export class ReadAndTossMiniGame {
       }
     }
 
-    this.moodTimer -= dt;
-    if (this.moodTimer <= 0) {
-      this.moodPhase = this.moodPhase === 'curious' ? 'tense' : 'curious';
-      this.moodTimer = this.moodPhase === 'curious' ? 3.5 : 2.1;
-      this._syncUI();
+    if (!this._done) {
+      this.moodTimer -= dt;
+      if (this.moodTimer <= 0) {
+        this.moodPhase = this.moodPhase === 'curious' ? 'tense' : 'curious';
+        this.moodDuration = this.moodPhase === 'curious' ? 3.8 : 2.3;
+        this.moodTimer = this.moodDuration;
+        if (this.moodPhase === 'tense') {
+          this.spatialAudio?.playMuddySigh();
+        } else {
+          this.spatialAudio?.playPop(640);
+        }
+        this._syncUI();
+      }
+      if (this._ui.moodBar) {
+        const pct = Math.max(0, Math.min(100, (this.moodTimer / Math.max(0.1, this.moodDuration)) * 100));
+        this._ui.moodBar.style.width = `${pct.toFixed(1)}%`;
+      }
     }
 
     const mv = input.getMovementVector();
@@ -721,7 +860,14 @@ export class ReadAndTossMiniGame {
     clearTimeout(this._finishTimer);
     this.player.stopAction();
     this.stray.rig.rootGroup.position.copy(this.strayBasePos);
+    this.stray.rig.setStatusLabel('');
     this.scene.remove(this.worldGroup);
+    this.worldGroup.traverse((obj) => {
+      if (obj.isMesh) {
+        obj.geometry?.dispose?.();
+        obj.material?.dispose?.();
+      }
+    });
     this.dogAI.mentorOverridePose = null;
     this.dogAI.mentorTargetPos = null;
   }

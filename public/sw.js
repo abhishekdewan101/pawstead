@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pawstead-pwa-v6';
+const CACHE_NAME = 'pawstead-pwa-v7';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
