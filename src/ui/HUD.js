@@ -24,9 +24,16 @@ export class HUD {
     this.elNudge = document.getElementById('cozy-nudge');
     this.elNudgeImg = document.getElementById('cozy-nudge-img');
     this.elNudgeText = document.getElementById('cozy-nudge-text');
+    this.elNudgeAction = document.getElementById('cozy-nudge-action');
+    this._nudgeActionFn = null;
     this._nudgeTimer = null;
     this._lastStepKey = '';
     this._dismissedStepKey = '';
+    this.elNudgeAction?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const fn = this._nudgeActionFn;
+      if (fn) fn();
+    });
     document.getElementById('cozy-nudge-close')?.addEventListener('click', () => {
       this._dismissedStepKey = this._lastStepKey;
       this.dismissNudge();
@@ -58,14 +65,25 @@ export class HUD {
     return this.compassEnabled;
   }
 
-  showNudge({ portrait = 'golden_mentor', text = '', duration = 0, stepKey = null }) {
+  showNudge({ portrait = 'golden_mentor', text = '', duration = 0, stepKey = null, actionLabel = null, onAction = null }) {
     if (!this.elNudge || !text) return;
     clearTimeout(this._nudgeTimer);
     if (stepKey) {
       this._lastStepKey = stepKey;
+      this._dismissedStepKey = '';
     }
     if (this.elNudgeImg) this.elNudgeImg.src = `./portraits/${portrait}.png`;
     if (this.elNudgeText) this.elNudgeText.innerHTML = text;
+    if (this.elNudgeAction) {
+      if (actionLabel && onAction) {
+        this._nudgeActionFn = onAction;
+        this.elNudgeAction.textContent = actionLabel;
+        this.elNudgeAction.classList.remove('hidden');
+      } else {
+        this._nudgeActionFn = null;
+        this.elNudgeAction.classList.add('hidden');
+      }
+    }
     this.elNudge.classList.remove('hidden');
     if (duration > 0) {
       this._nudgeTimer = setTimeout(() => this.dismissNudge(), duration);
