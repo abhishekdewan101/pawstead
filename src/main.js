@@ -695,81 +695,97 @@ class PawsteadGame {
       }
     }
 
-    // 5. Sanctuary Stations: Wash Tub, Meal Prep Bench, Training Lawn, Craft Bench, Cabin Porch
-    if (dist2D(p.x, p.z, LANDMARKS.washTub.x, LANDMARKS.washTub.z) < 4.2) {
-      return {
+    // 5. Sanctuary Stations & ALL Placed Buildable Yard Props — pick the TRUE CLOSEST one so nothing ever shadows a built prop!
+    const yardCandidates = [];
+    const addCand = (dist, promptObj) => yardCandidates.push({ dist, promptObj });
+
+    const dWash = dist2D(p.x, p.z, LANDMARKS.washTub.x, LANDMARKS.washTub.z);
+    if (dWash < 4.2) {
+      addCand(dWash, {
         label: 'Wash Tub — Scrub, Pluck & Dodge',
         shortLabel: 'Bath',
         action: () => this._startWashTubFlow()
-      };
+      });
     }
-    if (dist2D(p.x, p.z, LANDMARKS.mealBench.x, LANDMARKS.mealBench.z) < 4.2) {
-      return {
+    const dMeal = dist2D(p.x, p.z, LANDMARKS.mealBench.x, LANDMARKS.mealBench.z);
+    if (dMeal < 4.2) {
+      addCand(dMeal, {
         label: 'Cozy Dog Kitchen — Sneaky-Snout Meal',
         shortLabel: 'Kitchen',
         action: () => this._startBowlBalanceFlow()
-      };
+      });
     }
-    // 5a. Starter Interactive Cozy Nap Blanket in Yard!
-    if (dist2D(p.x, p.z, LANDMARKS.napBlanket.x, LANDMARKS.napBlanket.z) < 3.4) {
+    const dNap = dist2D(p.x, p.z, LANDMARKS.napBlanket.x, LANDMARKS.napBlanket.z);
+    if (dNap < 3.4) {
       const used = this._propUsedToday.has('nap_blanket');
-      return {
+      addCand(dNap, {
         label: used
           ? 'Cozy Nap Blanket (Already Napped Today)'
           : 'Cozy Nap Blanket — Sunlit Pack Nap (+1 Focus & Wellness!)',
         shortLabel: 'Nap',
         action: () => this._useNapBlanket()
-      };
+      });
     }
-    // 5b. EVERY Placed Yard Upgrade is Interactable!
-    const nearProp = this.buildingFactory.getClosestInteractableProp(p, 4.0);
+    const nearProp = this.buildingFactory.getClosestInteractableProp(p);
     if (nearProp) {
+      // Slight -0.8u priority boost so newly built yard items ALWAYS win cleanly when you walk right up to them!
+      const propScore = Math.max(0, nearProp.dist - 0.8);
       if (nearProp.type === 'agility_ramp') {
-        return {
+        addCand(propScore, {
           label: 'Wooden Agility Ramp — Play Agility Sprint!',
           shortLabel: 'Agility',
           action: () => this._startAgilityRampFlow(nearProp)
-        };
-      }
-      if (nearProp.type === 'rainwater_fountain') {
-        return {
+        });
+      } else if (nearProp.type === 'rainwater_fountain') {
+        addCand(propScore, {
           label: 'Stone Splash Fountain — Host Splash Play Party!',
           shortLabel: 'Splash!',
           action: () => this._useSplashFountain(nearProp)
-        };
-      }
-      if (nearProp.type === 'gravity_feeder') {
-        return {
+        });
+      } else if (nearProp.type === 'gravity_feeder') {
+        addCand(propScore, {
           label: 'Gravity Feeder — Ring Dinner Bell for Pack!',
           shortLabel: 'Bell 🔔',
           action: () => this._useDinnerBell(nearProp)
-        };
-      }
-      if (nearProp.type === 'string_lights') {
-        return {
+        });
+      } else if (nearProp.type === 'string_lights') {
+        addCand(propScore, {
           label: 'Lantern String Lights — Firefly Dance Party!',
           shortLabel: 'Dance ✨',
           action: () => this._useStringLights(nearProp)
-        };
-      }
-      if (nearProp.type === 'sandbox_pit') {
-        return {
+        });
+      } else if (nearProp.type === 'sandbox_pit') {
+        addCand(propScore, {
           label: 'Treasure Digging Sandbox — Dig for Buried Trinkets!',
           shortLabel: 'Dig 💎',
           action: () => this._useSandboxDig(nearProp)
-        };
+        });
+      } else if (nearProp.type === 'wooden_kennel' || nearProp.type === 'deluxe_kennel') {
+        const isDeluxe = nearProp.type === 'deluxe_kennel';
+        const used = this._propUsedToday.has(nearProp.id);
+        addCand(propScore, {
+          label: used
+            ? `${isDeluxe ? 'Deluxe Cabin Kennel' : 'Cozy Wooden Kennel'} (Freshly Tucked In!)`
+            : isDeluxe
+              ? 'Deluxe Cabin Kennel — Plush Cuddle (+20% Trust & +1 Focus!)'
+              : 'Cozy Wooden Kennel — Tuck-In & Refresh Bowl (+12% Trust!)',
+          shortLabel: isDeluxe ? 'Cuddle' : 'Tuck-In',
+          action: () => this._useKennelTuckIn(nearProp)
+        });
       }
     }
-    if (dist2D(p.x, p.z, LANDMARKS.trainingLawn.x, LANDMARKS.trainingLawn.z) < 4.2) {
-      return {
+    const dTrain = dist2D(p.x, p.z, LANDMARKS.trainingLawn.x, LANDMARKS.trainingLawn.z);
+    if (dTrain < 4.2) {
+      addCand(dTrain, {
         label: `Training Lawn — Lead & Mirror with ${this.state.mentorDog.name}`,
         shortLabel: 'Train',
         action: () => this._startLeadAndMirrorFlow()
-      };
+      });
     }
-    if (dist2D(p.x, p.z, LANDMARKS.craftBench.x, LANDMARKS.craftBench.z) < 3.6) {
-      return {
-        label: 'Cabin Craft Bench (Biscuits / Oat Wash)',
+    const dCraft = dist2D(p.x, p.z, LANDMARKS.craftBench.x, LANDMARKS.craftBench.z);
+    if (dCraft < 3.6) {
+      addCand(dCraft, {
+        label: 'Cabin Craft Bench (Biscuits / Oat Wash / Bouquets)',
         shortLabel: 'Craft',
         action: () => {
           this.shopModal.openCraftBench(
@@ -788,14 +804,19 @@ class PawsteadGame {
             () => this._endDayAndShowLedger()
           );
         }
-      };
+      });
     }
-    if (dist2D(p.x, p.z, LANDMARKS.cabinDoor.x, LANDMARKS.cabinDoor.z) < 4.0) {
-      return {
+    const dCabin = dist2D(p.x, p.z, LANDMARKS.cabinDoor.x, LANDMARKS.cabinDoor.z);
+    if (dCabin < 4.0) {
+      addCand(dCabin, {
         label: `Cabin Porch — Sleep & End Day ${this.state.day}`,
         shortLabel: 'Sleep',
         action: () => this._endDayAndShowLedger()
-      };
+      });
+    }
+    if (yardCandidates.length > 0) {
+      yardCandidates.sort((a, b) => a.dist - b.dist);
+      return yardCandidates[0].promptObj;
     }
 
     // 5b. Adoption Gate Signboard (Invite/Pause Adopters on demand!)
@@ -1176,6 +1197,22 @@ class PawsteadGame {
         this.hud.toast(
           `🏃 ${isMentor ? this.state.mentorDog.name : dog.name} crushed the Agility Ramp (${res.hits}/3 jumps)!`
         );
+        if (!this.state.day2RampDone) {
+          this.state.day2RampDone = true;
+          this.state.coins += 40;
+          this.state.reputation += 1;
+          this.state.todayLedger.questCoins += 40;
+          const unlocked = unlockMentorTraitsForReputation(this.state, this.gameData);
+          unlocked.forEach((tr) =>
+            this.hud.toast(`🌟 ${this.state.mentorDog.name} unlocked Mentor Trait: ${tr.label}!`)
+          );
+          this.onboardingTour.showStepCard({
+            portrait: 'golden_mentor',
+            title: '🎉 Day 2 Goal Complete! (+40 🪙 & +1 ⭐)',
+            body: 'Awesome! <strong>Every single yard item</strong> you build at Oak & Hammer (Agility Ramp, Sandbox, Fountain, Feeder, String Lights, Kennels) has its own live interaction. The whole valley is yours to run freely!',
+            buttonLabel: '🌿 Keep Exploring!'
+          });
+        }
         SaveSystem.save(this.state);
       });
     };
@@ -1291,6 +1328,43 @@ class PawsteadGame {
       this.state.daycare.dog.enrichment = Math.min(100, (this.state.daycare.dog.enrichment || 50) + 18);
       this._completeDaycareWish('play');
     }
+    this._syncSanctuaryEntities();
+    SaveSystem.save(this.state);
+  }
+
+  _useKennelTuckIn(prop) {
+    const isDeluxe = prop.type === 'deluxe_kennel';
+    const pos = new THREE.Vector3(prop.x, getTerrainHeight(prop.x, prop.z) + 1.1, prop.z);
+    if (this._propUsedToday.has(prop.id)) {
+      this.spatialAudio.playPop(540);
+      this.feedbackFX.spawnBurst(pos, 0xFFE394, 6, 1.4);
+      this.hud.toast('🏡 Fresh straw & cozy blankets are already fluffed up in this kennel today!');
+      return;
+    }
+    this._markPropUsedToday(prop.id);
+    const targets = [...this.state.sanctuaryDogs];
+    if (this.state.daycare?.droppedOff && !this.state.daycare.pickedUp && this.state.daycare.dog) {
+      targets.push(this.state.daycare.dog);
+    }
+    const trustGain = isDeluxe ? 20 : 12;
+    const funGain = isDeluxe ? 20 : 14;
+    for (const d of targets) {
+      d.trust = Math.min(100, (d.trust || 50) + trustGain);
+      d.enrichment = Math.min(100, (d.enrichment || 50) + funGain);
+      if (isDeluxe && !d.isDaycare) d.dailyFocus = (d.dailyFocus || 1) + 1;
+    }
+    this.spatialAudio.playChime(isDeluxe ? [523.25, 659.25, 783.99, 1046.5] : [493.88, 659.25, 783.99], 0.06);
+    this.feedbackFX.spawnBurst(pos, 0xFF9FB0, 12, 2.0);
+    this.feedbackFX.spawnPopup(
+      pos,
+      isDeluxe ? '🌟 Plush Cuddle! +20% Trust' : '🏡 Cozy Tuck-In! +12% Trust',
+      '#5E3B1E'
+    );
+    this.hud.toast(
+      isDeluxe
+        ? '🌟 Deluxe Cabin Cuddle! Plush pillows fluffed (+20% Trust, +20% Fun & +1 Daily Focus)!'
+        : '🏡 Cozy Kennel Tuck-In! Fluffed the bedding & topped up the water bowl (+12% Trust, +14% Fun)!'
+    );
     this._syncSanctuaryEntities();
     SaveSystem.save(this.state);
   }
@@ -1837,10 +1911,17 @@ class PawsteadGame {
       // Always place all sanctuary dogs cleanly on the sunlit central yard every morning!
       this.dogAI.gatherSanctuaryDogsForMorning(this.state.yardExpanded);
       events.forEach((e) => this.hud.toast(e));
-      if (this.state.day === 2) {
-        this.hud.toast(
-          '🌞 Day 2 Free Roam! Visit Willowbrook Village (East) for NPC favors & builds, or explore the Gazebo (SE), Campfire (N) & Waterfall (NW)!'
-        );
+      if (this.state.day === 2 && !this.state.day2RampDone) {
+        if ((this.state.inventory.timber || 0) < 4) {
+          this.state.inventory.timber = 4;
+          this.hud.toast('🪵 Hal the Carpenter dropped off starter Timber so you can build an Agility Ramp today!');
+        }
+        this.onboardingTour.showStepCard({
+          portrait: 'golden_mentor',
+          title: '🔨 Day 2 Goal · Build a Wooden Agility Ramp!',
+          body: 'Head <strong>East to Willowbrook Village</strong>, visit <strong>Oak & Hammer</strong> to buy a <strong>Wooden Agility Ramp</strong> (60c + 4 Timber), place it in your yard with <strong>Build [B]</strong>, and run your pup over it for a +40c & +1 ⭐ bonus!',
+          buttonLabel: '🔨 Let\'s Build!'
+        });
       }
       this.spatialAudio.playChime([523.25, 659.25, 783.99], 0.07);
       SaveSystem.save(this.state);

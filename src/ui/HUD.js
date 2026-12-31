@@ -194,12 +194,21 @@ export class HUD {
     }
 
     let badge = '';
+    const hasRamp = (state.placedUpgrades || []).some((u) => u.type === 'agility_ramp');
     if (villagerManager.rescueDropoffVisitor) {
       badge = `🐕 Found Stray at Gate!`;
     } else if (state.daycare?.droppedOff && !state.daycare.pickedUp && villagerManager.daycareVisitor?.isPickup) {
       const doneW = (state.daycare.objectives || []).filter((w) => w.done).length;
       const totW = (state.daycare.objectives || []).length;
       badge = `🪙 Daycare Pickup at Gate! (${doneW}/${totW} Wishes)`;
+    } else if (state.day >= 2 && !state.day2RampDone) {
+      if (hasRamp) {
+        badge = `🏃 Day 2 Goal: Walk up to Agility Ramp & Play!`;
+      } else if (state.pendingBuildItem?.id === 'agility_ramp') {
+        badge = `🔨 Day 2 Goal: Press Build in Yard to Place Ramp!`;
+      } else {
+        badge = `🔨 Day 2 Goal: Buy Agility Ramp at Oak & Hammer (East)`;
+      }
     } else if (state.daycare?.droppedOff && !state.daycare.pickedUp && state.daycare.objectives?.length) {
       const nextWish = state.daycare.objectives.find((w) => !w.done);
       if (nextWish) {

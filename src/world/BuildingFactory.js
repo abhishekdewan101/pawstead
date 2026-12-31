@@ -1047,28 +1047,72 @@ export class BuildingFactory {
       z: w.z,
       rotY: record.rotY || 0
     });
+
+    // Add subtle floating interactable badge above EVERY buildable yard prop so players know it's playable!
+    const propBadges = {
+      agility_ramp: { text: '🏃 Agility!', y: 2.35 },
+      sandbox_pit: { text: '🏖️ Dig!', y: 1.75 },
+      rainwater_fountain: { text: '💦 Splash!', y: 2.1 },
+      gravity_feeder: { text: '🔔 Dinner Bell!', y: 2.3 },
+      string_lights: { text: '✨ Dance!', y: 4.15 },
+      wooden_kennel: { text: '🏡 Tuck-In', y: 3.15 },
+      deluxe_kennel: { text: '🌟 Cuddle!', y: 3.45 }
+    };
+    const badge = propBadges[record.type];
+    if (badge) {
+      const c = document.createElement('canvas');
+      c.width = 220;
+      c.height = 56;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = 'rgba(255, 252, 242, 0.94)';
+      ctx.strokeStyle = '#5E3B1E';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(8, 8, 204, 40, 18);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#382414';
+      ctx.font = 'bold 22px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(badge.text, 110, 29);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const sp = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false })
+      );
+      sp.scale.set(2.3, 0.6, 1);
+      sp.position.y = badge.y;
+      sp.renderOrder = 18;
+      g.add(sp);
+    }
+
     if (colliderRadius > 0) {
       const cid = this.collisionGrid.addCircle(w.x, w.z, colliderRadius, 'upgrade');
       this.placedColliders.set(record.id, cid);
     }
   }
 
-  getClosestInteractableProp(playerPos, maxDist = 4.0) {
-    const interactiveTypes = new Set([
-      'agility_ramp',
-      'rainwater_fountain',
-      'gravity_feeder',
-      'string_lights',
-      'sandbox_pit'
-    ]);
+  getClosestInteractableProp(playerPos) {
+    // EVERY placed buildable yard prop is interactable — with generous radii matched to each prop's physical footprint!
+    const propRadii = {
+      agility_ramp: 5.8,
+      string_lights: 5.4,
+      rainwater_fountain: 4.8,
+      sandbox_pit: 4.8,
+      gravity_feeder: 4.6,
+      deluxe_kennel: 4.6,
+      wooden_kennel: 4.4
+    };
     let best = null;
-    let bestDist = maxDist;
+    let bestDist = Infinity;
     for (const p of this.placedProps) {
-      if (!interactiveTypes.has(p.type)) continue;
+      const maxR = propRadii[p.type];
+      if (!maxR) continue;
       const d = Math.hypot(playerPos.x - p.x, playerPos.z - p.z);
-      if (d < bestDist) {
+      if (d <= maxR && d < bestDist) {
         bestDist = d;
-        best = p;
+        best = { ...p, dist: d };
       }
     }
     return best;

@@ -99,12 +99,14 @@ export class SanctuaryBuilder {
   }
 
   _checkValidity(gameState) {
-    // Keep clear of Cabin, Wash Tub, Meal Bench, and existing upgrades
+    // Keep clear of Cabin, Wash Tub, Meal Bench, Nap Blanket, Training Lawn, and existing upgrades
     const forbidden = [
       { x: -12, z: -41, r: 6.0 }, // cabin
       { x: -12, z: -48, r: 3.0 }, // craft bench
       { x: -14, z: -60, r: 3.2 }, // wash tub
       { x: -2, z: -60, r: 3.4 }, // meal bench
+      { x: 10, z: -49, r: 3.2 }, // starter nap blanket
+      { x: 4, z: -30, r: 3.2 }, // training lawn
       { x: 6, z: -21, r: 4.0 } // adoption gate entrance
     ];
     for (const f of forbidden) {

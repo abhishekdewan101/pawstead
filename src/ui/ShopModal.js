@@ -159,7 +159,7 @@ export class ShopModal {
               : up.scrubSpeedMult
                 ? '🫧 INTERACTIVE: +40% Wash Tub scrub speed & wider Towel Shield window!'
                 : up.capacityAdd
-                  ? `🏡 +${up.capacityAdd} Dog Kennel Slot, +${up.charmAdd} Charm${up.trustBonus ? ' (+25% Shy Trust heal)' : ''}`
+                  ? `🏡 INTERACTIVE: ${up.trustBonus ? 'Plush Cuddle (+20% Trust & +1 Focus)' : 'Cozy Tuck-In (+12% Trust)'} · +${up.capacityAdd} Kennel Slot & +${up.charmAdd} Charm!`
                   : up.id === 'agility_ramp'
                     ? '🏃 INTERACTIVE: Play the Agility Ramp Sprint mini-game (+Fun, +Trust, +Daycare Play Wish)!'
                     : up.id === 'sandbox_pit'
