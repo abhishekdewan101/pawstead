@@ -21,6 +21,9 @@ export class PlayerController {
     this.speed = 0;
     this.yaw = Math.PI;
     this.crouching = false;
+    this.actionAnim = null; // null | 'kneel_pet' | 'toss_treat' | 'cheer' | 'tug_rope'
+    this.actionTimer = 0;
+    this._actionPhase = 0;
     this._walkPhase = 0;
     this._stepTimer = 0;
 
@@ -116,7 +119,39 @@ export class PlayerController {
     this.group.position.set(clamped.x, getTerrainHeight(clamped.x, clamped.z), clamped.z);
   }
 
+  playAction(name, duration = 1.0) {
+    this.actionAnim = name;
+    this.actionTimer = duration;
+    this._actionPhase = 0;
+  }
+
+  stopAction() {
+    this.actionAnim = null;
+    this.actionTimer = 0;
+  }
+
+  facePoint(wx, wz) {
+    this.yaw = Math.atan2(wx - this.group.position.x, wz - this.group.position.z);
+    this.group.rotation.y = this.yaw;
+  }
+
   update(dt, input, frozen, spatialAudio) {
+    if (this.actionAnim) {
+      this._actionPhase += dt * 9.5;
+      if (this.actionTimer > 0) {
+        this.actionTimer -= dt;
+        if (this.actionTimer <= 0) {
+          this.actionAnim = null;
+        }
+      }
+      if (frozen || this.actionAnim === 'kneel_pet' || this.actionAnim === 'tug_rope') {
+        this.velocity.set(0, 0, 0);
+        this.speed = 0;
+        this._animateAction(dt);
+        return;
+      }
+    }
+
     if (frozen) {
       this.velocity.set(0, 0, 0);
       this.speed = 0;
@@ -174,8 +209,44 @@ export class PlayerController {
     this.bodyRoot.rotation.x += (targetPitch - this.bodyRoot.rotation.x) * Math.min(1, dt * 12);
   }
 
+  _animateAction(dt) {
+    const damp = Math.min(1, dt * 12);
+    const p = this._actionPhase;
+    if (this.actionAnim === 'kneel_pet') {
+      // Kneel low beside the dog and gently stroke back & forth!
+      this.bodyRoot.position.y += (-0.42 - this.bodyRoot.position.y) * damp;
+      this.bodyRoot.rotation.x += (0.38 - this.bodyRoot.rotation.x) * damp;
+      this.legL.rotation.x += (-0.95 - this.legL.rotation.x) * damp;
+      this.legR.rotation.x += (-0.85 - this.legR.rotation.x) * damp;
+      this.armL.rotation.x = -0.95 + Math.sin(p * 1.1) * 0.25;
+      this.armR.rotation.x = -1.05 + Math.cos(p * 1.1) * 0.3;
+    } else if (this.actionAnim === 'tug_rope') {
+      // Lean back pulling braided rope in playful tug-of-war!
+      const pull = Math.sin(p * 1.2) * 0.16;
+      this.bodyRoot.position.y += (-0.12 - this.bodyRoot.position.y) * damp;
+      this.bodyRoot.rotation.x += (-0.18 + pull - this.bodyRoot.rotation.x) * damp;
+      this.armL.rotation.x = -1.25 + pull;
+      this.armR.rotation.x = -1.25 + pull;
+      this.legL.rotation.x = 0.25;
+      this.legR.rotation.x = -0.25;
+    } else if (this.actionAnim === 'toss_treat') {
+      this.bodyRoot.position.y += (0 - this.bodyRoot.position.y) * damp;
+      this.bodyRoot.rotation.x += (0.12 - this.bodyRoot.rotation.x) * damp;
+      this.armR.rotation.x = -1.6 + Math.sin(Math.min(Math.PI, p * 0.8)) * 1.9;
+      this.armL.rotation.x *= 1 - damp;
+    } else if (this.actionAnim === 'cheer') {
+      const hop = Math.abs(Math.sin(p * 1.1)) * 0.28;
+      this.bodyRoot.position.y += (hop - this.bodyRoot.position.y) * damp;
+      this.bodyRoot.rotation.x *= 1 - damp;
+      this.armL.rotation.x = -2.4 + Math.sin(p * 1.6) * 0.25;
+      this.armR.rotation.x = -2.4 - Math.sin(p * 1.6) * 0.25;
+    }
+  }
+
   _animateIdle(dt) {
     const damp = Math.min(1, dt * 10);
+    this.bodyRoot.position.y *= 1 - damp;
+    this.bodyRoot.rotation.x *= 1 - damp;
     this.legL.rotation.x *= 1 - damp;
     this.legR.rotation.x *= 1 - damp;
     this.armL.rotation.x *= 1 - damp;

@@ -1363,6 +1363,216 @@ body.touch-mode #interact-text {
   50% { transform: scale(1.22); }
 }
 
+/* ---------- Close-Up Belly Rub, Photo Pose & Interactive Day-1 Onboarding ---------- */
+.belly-zone {
+  position: absolute;
+  left: 52%;
+  top: 56%;
+  transform: translate(-50%, -50%);
+  width: 146px;
+  height: 112px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 224, 150, 0.36) 25%, rgba(255, 168, 160, 0.2) 72%, transparent 100%);
+  border: 3px dashed rgba(250, 246, 236, 0.85);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 900;
+  color: #FFFDF8;
+  text-shadow: 0 2px 5px rgba(45, 25, 10, 0.72);
+  touch-action: none;
+  cursor: grab;
+}
+
+.photo-viewfinder {
+  position: relative;
+  flex: 1;
+  width: min(420px, 78vw);
+  margin: 6px auto;
+  border: 3px dashed rgba(250, 246, 236, 0.82);
+  border-radius: 18px;
+  pointer-events: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 10px;
+}
+
+.photo-flash {
+  position: fixed;
+  inset: 0;
+  background: rgba(255, 255, 255, 0.88);
+  z-index: 80;
+  pointer-events: none;
+}
+
+.polaroid-toast {
+  background: #FFFDF8;
+  border: 2.5px solid var(--timber);
+  border-radius: 8px;
+  padding: 6px 6px 10px;
+  box-shadow: var(--shadow-soft);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  transform: rotate(3deg);
+  animation: toastIn 0.25s ease-out;
+}
+
+.polaroid-toast img {
+  width: 74px;
+  height: 74px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+
+.polaroid-toast span {
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--timber-dark);
+}
+
+.onboarding-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: min(640px, 94vw);
+  margin: 0 auto;
+  padding: 12px 16px;
+  background: rgba(250, 246, 236, 0.97);
+  border: 3px solid var(--timber);
+  border-radius: 18px;
+  box-shadow: 0 12px 32px rgba(36, 20, 8, 0.36);
+  pointer-events: auto;
+  flex-wrap: wrap;
+}
+
+.onboarding-body {
+  flex: 1 1 220px;
+}
+
+.onboarding-body h3 {
+  margin: 0 0 3px 0;
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--timber-dark);
+}
+
+.onboarding-body p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--ink-soft);
+}
+
+/* ---------- Cozy Dog Kitchen Mixing Bowl ---------- */
+.kitchen-stage {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+}
+
+.mixing-bowl {
+  width: 158px;
+  height: 158px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #FFF8E6 0%, #DFC8A0 65%, #9E6840 100%);
+  border: 5px solid var(--timber);
+  box-shadow: 0 10px 24px rgba(45, 25, 10, 0.34), inset 0 -10px 18px rgba(94, 59, 30, 0.32);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  touch-action: none;
+  transition: transform 0.14s ease, border-color 0.2s ease;
+}
+
+.mixing-bowl.stir-active {
+  width: 176px;
+  height: 176px;
+  border-color: var(--amber);
+  box-shadow: 0 0 0 6px rgba(255, 207, 112, 0.45), 0 10px 26px rgba(45, 25, 10, 0.38);
+}
+
+.bowl-contents {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  max-width: 112px;
+  transition: transform 0.08s linear;
+}
+
+.bowl-chip {
+  font-size: 24px;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.2));
+}
+
+.bowl-label {
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--timber-dark);
+  background: rgba(250, 246, 236, 0.92);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.kitchen-tray {
+  width: min(640px, 95vw);
+  margin: 0 auto;
+}
+
+.kitchen-ing-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
+  gap: 6px;
+}
+
+.ing-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px 6px;
+  min-height: 50px;
+  background: var(--parchment-deep);
+  border: 2.5px solid var(--timber);
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink);
+  cursor: pointer;
+  touch-action: none;
+}
+
+.ing-btn.primary {
+  background: var(--meadow);
+  color: #FFFDF8;
+  border-color: #2E5F34;
+}
+
+.ing-btn.craved {
+  border-color: var(--amber);
+  box-shadow: 0 0 0 2px rgba(255, 207, 112, 0.5);
+}
+
+.ing-btn.selected {
+  background: var(--amber-bright);
+  border-color: var(--meadow);
+}
+
+.ing-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 /* ---------- Compact Mobile Landscape Adaptations (Larger Ergonomic Touch Targets!) ---------- */
 @media (max-height: 500px), (max-width: 900px) {
   .hud {

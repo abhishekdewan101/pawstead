@@ -27,6 +27,9 @@ import { LeadAndMirrorMiniGame } from './minigames/LeadAndMirror.js';
 import { BankShotFetch } from './minigames/BankShotFetch.js';
 import { BrushAndSnuggleMiniGame } from './minigames/BrushAndSnuggle.js';
 import { SnuffleMatMiniGame } from './minigames/SnuffleMat.js';
+import { BellyRubMoment } from './minigames/BellyRubMoment.js';
+import { TugOfWarMiniGame } from './minigames/TugOfWarMiniGame.js';
+import { PhotoPoseMoment } from './minigames/PhotoPoseMoment.js';
 
 import {
   createInitialGameState,
@@ -41,6 +44,7 @@ import { SanctuaryBuilder } from './systems/SanctuaryBuilder.js';
 import { HUD } from './ui/HUD.js';
 import { ShopModal } from './ui/ShopModal.js';
 import { showDailyLedger } from './ui/DailyLedger.js';
+import { OnboardingTour } from './ui/OnboardingTour.js';
 
 class PawsteadGame {
   constructor() {
@@ -112,6 +116,13 @@ class PawsteadGame {
       this.cameraRig,
       this.spatialAudio
     );
+    this.onboardingTour = new OnboardingTour({
+      cameraRig: this.cameraRig,
+      dogAI: this.dogAI,
+      player: this.player,
+      spatialAudio: this.spatialAudio,
+      feedbackFX: this.feedbackFX
+    });
 
     // Snap initial title diorama camera over Sanctuary Homestead!
     const home = LANDMARKS.sanctuaryCenter;
@@ -210,6 +221,19 @@ class PawsteadGame {
     this.dogAI.gatherSanctuaryDogsForMorning(this.state.yardExpanded);
     this.spatialAudio.playChime([523.25, 659.25, 783.99], 0.07);
     SaveSystem.save(this.state);
+
+    // Rich Interactive Day 1 Visual Onboarding Sequence (fresh start only!)
+    if (!fromSave && this.state.day === 1 && this.state.day1Beat === 0) {
+      this.onboardingTour.startDay1Welcome(
+        this.state,
+        this.villagerManager,
+        (afterRub) => this._startBellyRub(true, null, afterRub),
+        () => {
+          this.state.day1Beat = 1;
+          SaveSystem.save(this.state);
+        }
+      );
+    }
   }
 
   _populateWorldForDay() {
@@ -431,6 +455,7 @@ class PawsteadGame {
 
   _handleFetchRelease() {
     if (!this.fetchBall.aiming) return;
+    this.player.playAction('toss_treat', 0.45);
     this.fetchBall.releaseThrow(this.player.position, this.player.yaw, this.state.yardExpanded);
   }
 
@@ -804,22 +829,12 @@ class PawsteadGame {
       };
     }
 
-    // 10. Pet Personal Mentor Dog (Milo)
+    // 10. Interactive Personal Mentor Dog (Milo) Care & Play Menu!
     if (dist2D(p.x, p.z, this.dogAI.mentorPos.x, this.dogAI.mentorPos.z) < 3.8) {
       return {
-        label: `Pet ${this.state.mentorDog.name}`,
-        shortLabel: 'Pet',
-        action: () => {
-          this.dogAI.petMentor(this.state.mentorDog.name);
-          this.spatialAudio.playBark(true);
-          this.hud.toast(`💛 ${this.state.mentorDog.name} wags happily—ready to track strays!`);
-          if (this.state.day === 1 && this.state.day1Beat === 0) {
-            this.state.day1Beat = 1;
-            if (this.villagerManager.daycareVisitor) {
-              this.cameraRig.playCameraBeat(this.villagerManager.daycareVisitor.pos, 2.0);
-            }
-          }
-        }
+        label: `Bond & Play with ${this.state.mentorDog.name}`,
+        shortLabel: this.state.mentorDog.name,
+        action: () => this._openMentorCareSubmenu()
       };
     }
 
@@ -838,17 +853,125 @@ class PawsteadGame {
     }
   }
 
+  _startBellyRub(isMentor, dogEnt = null, onDone = null) {
+    const dogName = isMentor ? this.state.mentorDog.name : dogEnt.dog.name;
+    const breedId = isMentor ? this.state.mentorDog.breed : dogEnt.dog.breedId;
+    const mg = new BellyRubMoment({
+      cameraRig: this.cameraRig,
+      spatialAudio: this.spatialAudio,
+      feedbackFX: this.feedbackFX,
+      player: this.player,
+      dogAI: this.dogAI,
+      dogName,
+      breedId,
+      isMentor,
+      dogEnt
+    });
+    this.miniGameHost.start(mg, (res) => {
+      if (res?.completed) {
+        if (isMentor) {
+          this.dogAI.petMentor(dogName);
+          if (this.state.day === 1 && this.state.day1Beat === 0) {
+            this.state.day1Beat = 1;
+          }
+        } else if (dogEnt) {
+          const dog = dogEnt.dog;
+          dog.trust = Math.min(100, (dog.trust || 50) + 12);
+          dog.enrichment = Math.min(100, (dog.enrichment || 50) + 10);
+          this.dogAI.petDog(dog.id);
+          this._syncSanctuaryEntities();
+        }
+        SaveSystem.save(this.state);
+      }
+      if (onDone) onDone(res);
+    });
+  }
+
+  _startTugOfWar(isMentor, dogEnt = null) {
+    const dogName = isMentor ? this.state.mentorDog.name : dogEnt.dog.name;
+    const breedId = isMentor ? this.state.mentorDog.breed : dogEnt.dog.breedId;
+    const mg = new TugOfWarMiniGame({
+      scene: this.scene,
+      cameraRig: this.cameraRig,
+      spatialAudio: this.spatialAudio,
+      feedbackFX: this.feedbackFX,
+      player: this.player,
+      dogAI: this.dogAI,
+      dogName,
+      breedId,
+      isMentor,
+      dogEnt,
+      touchMode: this.input.touchMode
+    });
+    this.miniGameHost.start(mg, (res) => {
+      if (!res?.completed) return;
+      if (!isMentor && dogEnt) {
+        const dog = dogEnt.dog;
+        dog.enrichment = Math.min(100, (dog.enrichment || 50) + 22);
+        dog.trust = Math.min(100, (dog.trust || 50) + 14);
+        this._syncSanctuaryEntities();
+      }
+      SaveSystem.save(this.state);
+    });
+  }
+
+  _startPhotoPose(isMentor, dogEnt = null) {
+    const dogName = isMentor ? this.state.mentorDog.name : dogEnt.dog.name;
+    const breedId = isMentor ? this.state.mentorDog.breed : dogEnt.dog.breedId;
+    const mg = new PhotoPoseMoment({
+      cameraRig: this.cameraRig,
+      spatialAudio: this.spatialAudio,
+      feedbackFX: this.feedbackFX,
+      dogAI: this.dogAI,
+      dogName,
+      breedId,
+      isMentor,
+      dogEnt
+    });
+    this.miniGameHost.start(mg, (res) => {
+      if (!res?.snapped) return;
+      if (!isMentor && dogEnt) {
+        const dog = dogEnt.dog;
+        dog.trust = Math.min(100, (dog.trust || 50) + 10);
+        if (!dog.photographed) {
+          dog.photographed = true;
+          this.state.charm += 1;
+          this.hud.toast(`📸 Polaroid saved! +10% Trust & +1 Sanctuary Charm!`);
+        }
+        this._syncSanctuaryEntities();
+      } else {
+        this.hud.toast(`📸 Adorable Polaroid of ${dogName}!`);
+      }
+      SaveSystem.save(this.state);
+    });
+  }
+
+  _openMentorCareSubmenu() {
+    this.shopModal.openMentorCareMenu(this.state, this.gameData, {
+      onBelly: () => this._startBellyRub(true),
+      onTug: () => this._startTugOfWar(true),
+      onPhoto: () => this._startPhotoPose(true),
+      onSniff: () => {
+        const near = this.strayManager.getNearestStray(this.player.position);
+        const qt = this.villagerManager.getActiveQuestTarget(this.state);
+        const target = near?.worldPos || (qt ? new THREE.Vector3(qt.x, 0, qt.z) : null);
+        this.spatialAudio.playBark(true);
+        if (target) {
+          this.cameraRig.playCameraBeat(target, 1.8);
+          this.feedbackFX.spawnBurst(this.dogAI.mentorPos, 0xFFCF70, 8, 1.8);
+        } else {
+          this.hud.toast(`🐾 ${this.state.mentorDog.name} sniffed the breeze — head north to Whispering Woods!`);
+        }
+      }
+    });
+  }
+
   _openDogCareSubmenu(dogEnt) {
     const dog = dogEnt.dog;
     this.shopModal.openDogCareMenu(dog, this.state, this.gameData, {
-      onPet: () => {
-        this.dogAI.petDog(dog.id);
-        dog.trust = Math.min(100, (dog.trust || 50) + 5);
-        this.spatialAudio.playBark(true);
-        this.feedbackFX.spawnBurst(dogEnt.rig.rootGroup.position, 0xFF8B8B, 7, 1.5);
-        this.hud.toast(`❤️ ${dog.name} melted into a belly rub! (+5% Trust)`);
-        SaveSystem.save(this.state);
-      },
+      onPet: () => this._startBellyRub(false, dogEnt),
+      onTug: () => this._startTugOfWar(false, dogEnt),
+      onPhoto: () => this._startPhotoPose(false, dogEnt),
       onBrush: () => {
         const mg = new BrushAndSnuggleMiniGame({
           cameraRig: this.cameraRig,
@@ -1057,6 +1180,7 @@ class PawsteadGame {
         feedbackFX: this.feedbackFX,
         gameState: this.state,
         dog,
+        dogEnt: this.dogAI.sanctuaryEntities.get(dog.id) || null,
         breed,
         personality,
         isBatchMode,
@@ -1096,6 +1220,9 @@ class PawsteadGame {
           if (res.toppers.includes('herbs')) {
             d.enrichment = Math.min(100, (d.enrichment || 50) + 20);
             trustBoost += pers?.preferredTopper === 'herbs' ? 12 : 6;
+          }
+          if (res.toppers.includes('chamomile')) {
+            trustBoost += 12;
           }
           if (res.toppers.includes('homemadeBiscuits')) {
             trustBoost += pers?.preferredTopper === 'homemadeBiscuits' ? 22 : 15;
@@ -1337,7 +1464,11 @@ class PawsteadGame {
       return;
     }
 
-    const pausedClock = this.miniGameHost.isActive || this.shopModal.isOpen || this.builder.active;
+    const pausedClock =
+      this.miniGameHost.isActive ||
+      this.shopModal.isOpen ||
+      this.builder.active ||
+      this.onboardingTour.active;
     const frozenPlayer = pausedClock;
 
     // 1. Time & Dynamic Day/Night Lighting
@@ -1356,7 +1487,7 @@ class PawsteadGame {
 
     // 2. Player & Camera
     this.player.update(dt, this.input, frozenPlayer, this.spatialAudio);
-    if (!this.miniGameHost.isActive) {
+    if (!this.miniGameHost.isActive && !this.onboardingTour.active) {
       this.cameraRig.clearOverride();
     }
     this.cameraRig.update(dt, this.player.position, this.player.velocity);
@@ -1408,7 +1539,7 @@ class PawsteadGame {
       activeQuestTarget,
       nearestTreasureForage,
       fetchBall: this.fetchBall,
-      inMiniGame: this.miniGameHost.isActive
+      inMiniGame: this.miniGameHost.isActive || this.onboardingTour.active
     });
 
     const hadDropoff = !!this.villagerManager.rescueDropoffVisitor;

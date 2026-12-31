@@ -398,6 +398,7 @@ export function updateDogRigAnimation(rig, dt, opts = {}) {
   rig.tailPivot.rotation.z = Math.sin(rig.wagPhase) * wagAmp;
 
   let targetBodyPitch = 0;
+  let targetBodyRoll = 0;
   let targetBodyY = 0;
   let targetHeadPitch = 0;
   let targetHeadRoll = 0;
@@ -408,7 +409,52 @@ export function updateDogRigAnimation(rig, dt, opts = {}) {
   let targetBL = 0;
   let targetBR = 0;
 
-  if (pose === 'sniff_lead') {
+  if (pose === 'belly_rub') {
+    // Rolls playfully onto back, paws tucked up in the air, hind leg thumping/kicking blissfully!
+    const kickSpeed = 14 + mood * 14;
+    rig.animPhase += dt * kickSpeed;
+    targetBodyRoll = Math.PI * 0.94;
+    targetBodyY = rig.breedConfig.legLength + rig.breedConfig.bodyScale[1] * 0.72;
+    targetHeadPitch = -0.22;
+    targetHeadRoll = Math.sin(rig.animPhase * 0.35) * 0.22;
+    targetEarX = -0.35;
+    targetFL = 0.65 + Math.sin(rig.animPhase * 0.5) * 0.22;
+    targetFR = 0.55 - Math.sin(rig.animPhase * 0.5) * 0.22;
+    targetBL = 0.35 + Math.sin(rig.animPhase) * 0.58; // iconic happy hind-leg thump!
+    targetBR = 0.45 - Math.sin(rig.animPhase * 0.7) * 0.3;
+  } else if (pose === 'happy_hop') {
+    // Joyful vertical celebration hops + 15Hz tail wag!
+    rig.animPhase += dt * 13.5;
+    targetBodyY = Math.abs(Math.sin(rig.animPhase)) * 0.42;
+    targetBodyPitch = -Math.sin(rig.animPhase) * 0.22;
+    targetFL = -0.55;
+    targetFR = -0.55;
+    targetBL = 0.35;
+    targetBR = 0.35;
+    targetEarX = 0.38;
+  } else if (pose === 'tug_pull') {
+    // Braced low playful tug-of-war crouch pulling backward!
+    rig.animPhase += dt * 18;
+    targetBodyPitch = 0.28;
+    targetBodyY = -0.14;
+    targetHeadRoll = Math.sin(rig.animPhase) * 0.26;
+    targetHeadPitch = -0.22;
+    targetEarX = 0.4;
+    targetFL = -0.55;
+    targetFR = -0.55;
+    targetBL = 0.42;
+    targetBR = 0.42;
+  } else if (pose === 'chew_toy') {
+    // Sphinx lie-down happily bobbing head over chew bone!
+    rig.animPhase += dt * 9.5;
+    targetBodyY = -rig.breedConfig.legLength * 0.58;
+    targetFL = -1.1;
+    targetFR = -1.1;
+    targetBL = 0.95;
+    targetBR = 0.95;
+    targetHeadPitch = 0.34 + Math.sin(rig.animPhase) * 0.16;
+    targetHeadRoll = Math.sin(rig.animPhase * 0.5) * 0.15;
+  } else if (pose === 'sniff_lead') {
     // Nose pitched down to grass while trotting eagerly along scent trail!
     rig.animPhase += dt * (9.5 + speed * 1.4);
     const swing = Math.sin(rig.animPhase) * 0.62;
@@ -494,6 +540,7 @@ export function updateDogRigAnimation(rig, dt, opts = {}) {
   }
 
   rig.bodyPivot.rotation.x += (targetBodyPitch - rig.bodyPivot.rotation.x) * damp;
+  rig.bodyPivot.rotation.z += (targetBodyRoll - rig.bodyPivot.rotation.z) * damp;
   rig.bodyPivot.position.y += (targetBodyY - rig.bodyPivot.position.y) * damp;
   rig.headGroup.rotation.x += (targetHeadPitch - rig.headGroup.rotation.x) * damp;
   rig.headGroup.rotation.z += (targetHeadRoll - rig.headGroup.rotation.z) * damp;

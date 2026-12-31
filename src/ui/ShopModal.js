@@ -627,8 +627,12 @@ export class ShopModal {
       </div>
       <div class="card-grid">
         <div class="item-card">
-          <div><h3>❤️ Pet & Belly Rub</h3><p>Quick affectionate snuggle (+5% Trust).</p></div>
-          <button class="action-btn primary" id="dc-pet" type="button">Pet ${dog.name}</button>
+          <div><h3>❤️ Close-Up Belly Rub</h3><p>Kneel down for an interactive tummy rub (+12% Trust, +10% Fun).</p></div>
+          <button class="action-btn primary" id="dc-pet" type="button">Rub Belly!</button>
+        </div>
+        <div class="item-card">
+          <div><h3>🪢 Rope Tug-of-War</h3><p>Playful 3D rope tug rhythm game (+22% Fun, +14% Trust).</p></div>
+          <button class="action-btn amber" id="dc-tug" type="button">Play Tug!</button>
         </div>
         <div class="item-card">
           <div><h3>🪥 Brush & Snuggle</h3><p>Cozy coat-brushing mini-game (+18% Trust, +20% Hygiene, +15% Fun).</p></div>
@@ -639,6 +643,10 @@ export class ShopModal {
           <button class="action-btn amber" id="dc-snuffle" type="button" ${hasForageSnack ? '' : 'disabled'}>
             ${hasForageSnack ? 'Play Snuffle Mat' : 'Need Forage / Biscuit'}
           </button>
+        </div>
+        <div class="item-card">
+          <div><h3>📸 Cozy Photo Pose</h3><p>Cue close-up tricks & snap a Polaroid (+10% Trust & +1 Charm!).</p></div>
+          <button class="action-btn primary" id="dc-photo" type="button">Photo Pose</button>
         </div>
         <div class="item-card">
           <div><h3>🦴 Carved Chew Toy (${toys})</h3><p>Handcrafted from Timber + Pinecone (+32% Fun, +12% Trust).</p></div>
@@ -657,6 +665,14 @@ export class ShopModal {
         root.querySelector('#dc-pet')?.addEventListener('click', () => {
           this.close();
           handlers.onPet?.();
+        });
+        root.querySelector('#dc-tug')?.addEventListener('click', () => {
+          this.close();
+          handlers.onTug?.();
+        });
+        root.querySelector('#dc-photo')?.addEventListener('click', () => {
+          this.close();
+          handlers.onPhoto?.();
         });
         root.querySelector('#dc-brush')?.addEventListener('click', () => {
           this.close();
@@ -681,6 +697,66 @@ export class ShopModal {
         root.querySelector('#dc-train')?.addEventListener('click', () => {
           this.close();
           handlers.onTrain?.();
+        });
+      }
+    );
+  }
+
+  openMentorCareMenu(state, gameData, handlers) {
+    const mName = state.mentorDog.name;
+    const traitLabel = (id) =>
+      gameData.traits.mentorTraits.find((t) => t.id === id)?.label || id;
+    const tags = state.mentorDog.unlockedTraits
+      .map((id) => `<span class="tag good">★ ${traitLabel(id)}</span>`)
+      .join('');
+
+    this.open(
+      `
+      <div class="modal-header">
+        <div class="card-head-row">
+          ${portraitImg(state.mentorDog.breed || 'golden_mentor', 'lg')}
+          <div>
+            <h2>💛 ${mName} — Your Mentor Dog</h2>
+            <div class="tag-row" style="margin-top:4px;">${tags}</div>
+          </div>
+        </div>
+        <button class="action-btn" data-close-modal type="button">✕ Close</button>
+      </div>
+      <div class="card-grid">
+        <div class="item-card">
+          <div><h3>❤️ Close-Up Belly Rub</h3><p>Kneel beside ${mName} for a joyful tummy rub!</p></div>
+          <button class="action-btn primary" id="mc-belly" type="button">Rub Belly!</button>
+        </div>
+        <div class="item-card">
+          <div><h3>🪢 Rope Tug-of-War</h3><p>Playful 3D braided rope tug right in the yard!</p></div>
+          <button class="action-btn amber" id="mc-tug" type="button">Play Tug!</button>
+        </div>
+        <div class="item-card">
+          <div><h3>📸 Cozy Photo Pose</h3><p>Cue tricks and snap a Polaroid with ${mName}!</p></div>
+          <button class="action-btn primary" id="mc-photo" type="button">Photo Pose</button>
+        </div>
+        <div class="item-card">
+          <div><h3>🐾 Sniff Nearest Scent!</h3><p>Ask ${mName} to catch the nearest wild stray or treasure scent!</p></div>
+          <button class="action-btn amber" id="mc-sniff" type="button">Sniff Trail</button>
+        </div>
+      </div>
+    `,
+      (root) => {
+        root.querySelector('#mc-belly')?.addEventListener('click', () => {
+          this.close();
+          handlers.onBelly?.();
+        });
+        root.querySelector('#mc-tug')?.addEventListener('click', () => {
+          this.close();
+          handlers.onTug?.();
+        });
+        root.querySelector('#mc-photo')?.addEventListener('click', () => {
+          this.close();
+          handlers.onPhoto?.();
+        });
+        root.querySelector('#mc-sniff')?.addEventListener('click', () => {
+          this.close();
+          handlers.onSniff?.();
         });
       }
     );

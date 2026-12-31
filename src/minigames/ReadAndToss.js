@@ -443,10 +443,13 @@ export class ReadAndTossMiniGame {
           this._onComplete?.({ outcome: 'marked_den', preTrust: 50 });
         }, 900);
       } else {
-        this._ui.hint.innerHTML = `🎉 <strong>${this.stray.dogData.name}</strong> trusts you! Slipping on the leash...`;
+        this.player.playAction('cheer', 1.4);
+        this.strayVisitState = null;
+        this._celebratingRescue = true;
+        this._ui.hint.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;gap:10px;"><img class="breed-portrait" src="./portraits/${this.stray.dogData.breedId || 'scruffy_terrier'}.png" style="width:44px;height:44px;" /><span>🎉 <strong>New Friend: ${this.stray.dogData.name}!</strong> Slipping on the leash...</span></div>`;
         this._finishTimer = setTimeout(() => {
           this._onComplete?.({ outcome: 'rescued' });
-        }, 950);
+        }, 1250);
       }
     } else if (this.startle >= 100) {
       this._done = true;
@@ -704,8 +707,8 @@ export class ReadAndTossMiniGame {
       this.stray.rig.rootGroup.rotation.y = yaw;
       updateDogRigAnimation(this.stray.rig, dt, {
         speed: 0,
-        pose: this.moodPhase === 'tense' ? 'tense' : 'curious',
-        mood: Math.max(0.2, this.calm / 100)
+        pose: this._celebratingRescue ? 'happy_hop' : this.moodPhase === 'tense' ? 'tense' : 'curious',
+        mood: this._celebratingRescue ? 1.0 : Math.max(0.2, this.calm / 100)
       });
     }
   }
@@ -716,6 +719,7 @@ export class ReadAndTossMiniGame {
 
   unmount() {
     clearTimeout(this._finishTimer);
+    this.player.stopAction();
     this.stray.rig.rootGroup.position.copy(this.strayBasePos);
     this.scene.remove(this.worldGroup);
     this.dogAI.mentorOverridePose = null;

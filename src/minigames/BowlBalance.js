@@ -2,10 +2,12 @@ import * as THREE from 'three';
 import { LANDMARKS, getTerrainHeight } from '../world/WorldCoords.js';
 
 /**
- * 3. BOWL BALANCE (Meal Prep Bench & Dietary Toppers)
- * - Fixed dedicated buttonPouring + setPointerCapture so Mouse, Touch & Space all pour smoothly!
- * - 0.25s post-lock cooldown prevents accidental double-tap Space serving.
- * - Mobile-landscape-aware camera framing keeps the 3D tipping brass balance scale clearly visible!
+ * 3. COZY DOG KITCHEN (Upgraded Interactive Meal Prep!)
+ * Replaces the dry balance bar with a joyful, tactile 3-step cooking experience:
+ *   Step 1 — Scoop Kibble & Toss in Foraged Ingredients (Berries, Herbs, Chamomile, Biscuits)
+ *            while watching the dog's live craving stars & excited bounce!
+ *   Step 2 — Swirl your finger/mouse around the bowl to stir up a steaming gourmet meal!
+ *   Step 3 — Watch your dog happily gobble it up with hearts & happy hops!
  */
 export class BowlBalanceMiniGame {
   constructor(ctx) {
@@ -15,26 +17,21 @@ export class BowlBalanceMiniGame {
     this.feedbackFX = ctx.feedbackFX;
     this.gameState = ctx.gameState;
     this.dog = ctx.dog;
+    this.dogEnt = ctx.dogEnt || null;
     this.breed = ctx.breed;
     this.personality = ctx.personality;
     this.isBatchMode = ctx.isBatchMode;
     this.touchMode = ctx.touchMode;
 
-    this.targetGrams = this.isBatchMode ? 180 : this.breed?.targetMealGrams || 110;
-    this.maxGrams = Math.round(this.targetGrams * 1.65);
-    this.currentGrams = 0;
-
-    this.buttonPouring = false;
-    this.pourPointerId = null;
-    this.spacePouring = false;
-    this.pourLocked = false;
-    this.lockCooldown = 0;
-    this.balancedPour = false;
-
-    this.scaleAngle = -0.34;
-    this.scaleVel = 0;
-    this.selectedToppers = new Set();
-    this._tickSound = 0;
+    this.phase = 'build'; // 'build' | 'stir' | 'eat'
+    this.scoops = 0;
+    this.neededScoops = this.isBatchMode ? 3 : 2;
+    this.selectedToppers = [];
+    this.stirProgress = 0;
+    this.stirring = false;
+    this._lastStirPos = null;
+    this._stirSoundCd = 0;
+    this._finishTimer = null;
     this._onComplete = null;
   }
 
@@ -43,245 +40,268 @@ export class BowlBalanceMiniGame {
     const w = LANDMARKS.mealBench;
     const y = getTerrainHeight(w.x, w.z);
 
-    // On short landscape screens, aim slightly lower so the 3D brass scale sits in the upper half above the gauge!
-    const compact = window.innerHeight < 500;
+    // Bring the hungry dog right beside the Meal Prep Bench wagging eagerly!
+    if (this.dogEnt) {
+      this.dogEnt.overridePos = new THREE.Vector3(w.x - 1.9, y, w.z + 1.2);
+      this.dogEnt.yaw = 0.65;
+      this.dogEnt.overridePose = 'curious';
+    }
+
     this.cameraRig.setMiniGameOverride(
-      new THREE.Vector3(w.x + 0.35, y + (compact ? 2.95 : 3.2), w.z + (compact ? 4.6 : 4.1)),
-      new THREE.Vector3(w.x, y + (compact ? 1.15 : 1.55), w.z)
+      new THREE.Vector3(w.x - 0.3, y + 3.1, w.z + 4.8),
+      new THREE.Vector3(w.x - 0.5, y + 1.25, w.z + 0.4)
     );
 
     this._buildUI(container);
-    this._updateGaugeUI();
+    this._refreshBowlVisual();
+  }
+
+  _prefLabel(key) {
+    if (key === 'berries') return 'Wild Berries 🫐';
+    if (key === 'herbs') return 'Soothing Herbs 🌿';
+    if (key === 'homemadeBiscuits') return 'Homemade Biscuit 🍪';
+    return 'Foraged Topper';
   }
 
   _buildUI(container) {
-    const quirkHint = this.isBatchMode
-      ? 'Pack Batch Gourmet Prep! One balanced pour boosts the whole pack!'
-      : `${this.dog.name} (${this.breed.name}, target ${this.targetGrams}g) — Loves <strong>${this._topperName(this.personality?.preferredTopper)}</strong>`;
-
-    const greenLowPct = ((this.targetGrams * 0.88) / this.maxGrams) * 100;
-    const greenWidthPct = ((this.targetGrams * 0.24) / this.maxGrams) * 100;
-
     const inv = this.gameState.inventory;
-    // If kibble === 0, reserve 1 biscuit for the meal base so player can't double-spend it as topper!
-    const availableBiscuitToppers =
-      inv.kibble <= 0 ? Math.max(0, inv.homemadeBiscuits - 1) : inv.homemadeBiscuits;
+    const pref = this.personality?.preferredTopper;
+    const availBisc = inv.kibble <= 0 ? Math.max(0, inv.homemadeBiscuits - 1) : inv.homemadeBiscuits;
 
-    const pourLabel = this.touchMode
-      ? '🥣 HOLD to Pour Kibble'
-      : '🥣 HOLD to Pour Kibble [Space]';
+    const subtitle = this.isBatchMode
+      ? 'Pack Gourmet Batch! Scoop kibble, toss in wild forage & swirl to serve everyone!'
+      : `${this.dog.name} is craving <strong>${this._prefLabel(pref)}</strong>! Scoop kibble, add forage & swirl!`;
 
     container.innerHTML = `
       <div class="mg-top-bar">
-        <div class="mg-panel">
-          <h3 class="mg-title">⚖️ Bowl Balance — ${this.isBatchMode ? 'Pack Batch Meal' : this.dog.name}</h3>
-          <p class="mg-sub">${quirkHint}</p>
+        <div class="mg-panel" style="display:flex;align-items:center;gap:10px;">
+          <img class="breed-portrait" src="./portraits/${this.dog.breedId || 'corgi'}.png" alt="${this.dog.name}" />
+          <div>
+            <h3 class="mg-title">🍲 Cozy Dog Kitchen — ${this.isBatchMode ? 'Pack Feast' : this.dog.name}</h3>
+            <p class="mg-sub" id="ck-sub">${subtitle}</p>
+          </div>
         </div>
-        <button class="action-btn danger" id="bb-cancel" type="button">✕ Exit</button>
+        <button class="action-btn danger" id="ck-cancel" type="button">✕ Exit</button>
       </div>
 
-      <div style="flex:1;pointer-events:none;position:relative;">
-        <div class="gesture-hint" id="bb-gesture"><span class="gesture-hand pulse">👇</span> Hold Pour → Release in Green!</div>
+      <div class="kitchen-stage" id="ck-stage">
+        <div class="mixing-bowl" id="ck-bowl">
+          <div class="bowl-contents" id="ck-contents"></div>
+          <div class="bowl-label" id="ck-bowl-label">Tap Scoop!</div>
+        </div>
       </div>
 
-      <div class="mg-panel scale-gauge-card">
-        <div class="meter-label">
-          <span>Poured: <strong id="bb-grams">0g</strong> / ${this.targetGrams}g</span>
-          <span id="bb-status">Hold Pour & Release in Green Zone!</span>
-        </div>
-        <div class="scale-track">
-          <div class="scale-green-zone" style="left:${greenLowPct}%;width:${greenWidthPct}%;"></div>
-          <div class="scale-needle" id="bb-needle" style="left:0%;"></div>
-        </div>
-
-        <div class="topper-grid">
-          <button class="topper-btn" id="bb-top-1" data-top="berries" type="button" ${inv.berries <= 0 ? 'disabled' : ''}>
-            <span>${this.touchMode ? '' : '[1] '}🫐 Berries (${inv.berries})</span>
-            <small>+1 Focus</small>
+      <div class="mg-panel kitchen-tray" id="ck-tray">
+        <div class="kitchen-ing-row">
+          <button class="ing-btn primary" id="ck-scoop" type="button">
+            <span>🥣 Scoop Kibble</span>
+            <small id="ck-scoop-count">0 / ${this.neededScoops}</small>
           </button>
-          <button class="topper-btn" id="bb-top-2" data-top="herbs" type="button" ${inv.herbs <= 0 ? 'disabled' : ''}>
-            <span>${this.touchMode ? '' : '[2] '}🌿 Herbs (${inv.herbs})</span>
-            <small>Belly +20%</small>
+          <button class="ing-btn ${pref === 'berries' ? 'craved' : ''}" data-ing="berries" type="button" ${(inv.berries || 0) <= 0 ? 'disabled' : ''}>
+            <span>🫐 Berries (${inv.berries || 0})</span>
+            <small>${pref === 'berries' ? '★ Craved! +Focus' : '+1 Focus'}</small>
           </button>
-          <button class="topper-btn" id="bb-top-3" data-top="homemadeBiscuits" type="button" ${availableBiscuitToppers <= 0 ? 'disabled' : ''}>
-            <span>${this.touchMode ? '' : '[3] '}🍪 Biscuit (${availableBiscuitToppers})</span>
-            <small>Trust +15%</small>
+          <button class="ing-btn ${pref === 'herbs' ? 'craved' : ''}" data-ing="herbs" type="button" ${(inv.herbs || 0) <= 0 ? 'disabled' : ''}>
+            <span>🌿 Herbs (${inv.herbs || 0})</span>
+            <small>${pref === 'herbs' ? '★ Craved! +Belly' : '+20% Wellness'}</small>
+          </button>
+          <button class="ing-btn" data-ing="chamomile" type="button" ${(inv.chamomile || 0) <= 0 ? 'disabled' : ''}>
+            <span>🌼 Chamomile (${inv.chamomile || 0})</span>
+            <small>Calms +12% Trust</small>
+          </button>
+          <button class="ing-btn ${pref === 'homemadeBiscuits' ? 'craved' : ''}" data-ing="homemadeBiscuits" type="button" ${availBisc <= 0 ? 'disabled' : ''}>
+            <span>🍪 Biscuit (${availBisc})</span>
+            <small>${pref === 'homemadeBiscuits' ? '★ Craved! +22%' : '+15% Trust'}</small>
           </button>
         </div>
-
         <div class="mg-bottom-controls" style="margin-top:8px;">
-          <button class="action-btn amber large" id="bb-pour" type="button">${pourLabel}</button>
-          <button class="action-btn primary large hidden" id="bb-serve" type="button">✓ Serve Meal!</button>
+          <button class="action-btn amber large hidden" id="ck-go-stir" type="button">🥄 Swirl & Mix Meal!</button>
         </div>
       </div>
     `;
 
-    this.gramsEl = container.querySelector('#bb-grams');
-    this.statusEl = container.querySelector('#bb-status');
-    this.needleEl = container.querySelector('#bb-needle');
-    this.pourBtn = container.querySelector('#bb-pour');
-    this.gestureEl = container.querySelector('#bb-gesture');
-    this.serveBtn = container.querySelector('#bb-serve');
+    this.subEl = container.querySelector('#ck-sub');
+    this.bowlEl = container.querySelector('#ck-bowl');
+    this.contentsEl = container.querySelector('#ck-contents');
+    this.bowlLabel = container.querySelector('#ck-bowl-label');
+    this.scoopBtn = container.querySelector('#ck-scoop');
+    this.scoopCount = container.querySelector('#ck-scoop-count');
+    this.goStirBtn = container.querySelector('#ck-go-stir');
+    this.trayEl = container.querySelector('#ck-tray');
 
-    container.querySelector('#bb-cancel').addEventListener('click', () => this.onCancel());
-    this.serveBtn.addEventListener('click', () => this._serveMeal());
+    container.querySelector('#ck-cancel').addEventListener('click', () => this.onCancel());
 
-    this.pourBtn.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (this.pourLocked) return;
-      try {
-        this.pourBtn.setPointerCapture(e.pointerId);
-      } catch {
-        // ignore if unsupported
-      }
-      this.pourPointerId = e.pointerId;
-      this.buttonPouring = true;
+    this.scoopBtn.addEventListener('click', () => this._addScoop());
+    container.querySelectorAll('[data-ing]').forEach((btn) => {
+      btn.addEventListener('click', () => this._toggleIngredient(btn.dataset.ing, btn));
     });
+    this.goStirBtn.addEventListener('click', () => this._enterStirPhase());
 
-    const stopBtnPour = (e) => {
-      if (!this.buttonPouring) return;
-      if (this.pourPointerId !== null && e && e.pointerId !== this.pourPointerId) return;
-      this.buttonPouring = false;
-      this.pourPointerId = null;
-      if (!this.spacePouring && !this.pourLocked) {
-        this._lockPour();
+    // Swirl-to-stir gesture directly on the mixing bowl!
+    const handleStir = (clientX, clientY, forced = null) => {
+      if (this.phase !== 'stir') return;
+      let dist = forced;
+      if (dist === null) {
+        if (this._lastStirPos) dist = Math.hypot(clientX - this._lastStirPos.x, clientY - this._lastStirPos.y);
+        else dist = 6;
+        this._lastStirPos = { x: clientX, y: clientY };
+      }
+      if (dist < 2) return;
+
+      const r = this.bowlEl.getBoundingClientRect();
+      const cx = r.left + r.width * 0.5;
+      const cy = r.top + r.height * 0.5;
+      if (Math.hypot(clientX - cx, clientY - cy) < r.width * 0.85) {
+        this.stirProgress = Math.min(100, this.stirProgress + Math.min(14, dist * 0.28));
+        this.contentsEl.style.transform = `rotate(${this.stirProgress * 7.2}deg)`;
+        this.bowlLabel.textContent = `🥄 Mixing ${Math.round(this.stirProgress)}%`;
+        this.buildingFactory.setScaleTilt(Math.sin(this.stirProgress * 0.22) * 0.22);
+
+        if (this._stirSoundCd <= 0) {
+          this._stirSoundCd = 0.12;
+          this.spatialAudio?.playPop(460 + this.stirProgress * 3.5);
+        }
+        if (this.stirProgress >= 100) {
+          this._serveAndChowDown();
+        }
       }
     };
-    this.pourBtn.addEventListener('pointerup', stopBtnPour);
-    this.pourBtn.addEventListener('pointercancel', stopBtnPour);
-    window.addEventListener('pointerup', stopBtnPour);
-    window.addEventListener('pointercancel', stopBtnPour);
-    this._stopBtnPourRef = stopBtnPour;
 
-    container.querySelectorAll('.topper-btn').forEach((btn) => {
-      btn.addEventListener('click', () => this._toggleTopper(btn.dataset.top, btn));
+    this._onMove = (e) => {
+      if (this.phase !== 'stir') return;
+      if (!this.stirring && e.pointerType === 'mouse') return;
+      handleStir(e.clientX, e.clientY);
+    };
+    this._onUp = () => {
+      this.stirring = false;
+      this._lastStirPos = null;
+    };
+
+    this.bowlEl.addEventListener('pointerdown', (e) => {
+      if (this.phase === 'build') {
+        this._addScoop();
+        return;
+      }
+      if (this.phase === 'stir') {
+        e.preventDefault();
+        this.stirring = true;
+        this._lastStirPos = { x: e.clientX, y: e.clientY };
+        handleStir(e.clientX, e.clientY, 12);
+      }
     });
+    window.addEventListener('pointermove', this._onMove, { passive: true });
+    window.addEventListener('pointerup', this._onUp);
+    window.addEventListener('pointercancel', this._onUp);
   }
 
-  _topperName(key) {
-    if (key === 'berries') return 'Wild Berries 🫐';
-    if (key === 'herbs') return 'Soothing Herbs 🌿';
-    if (key === 'homemadeBiscuits') return 'Homemade Biscuit 🍪';
-    return 'Any Foraged Topper';
+  _addScoop() {
+    if (this.phase !== 'build' || this.scoops >= this.neededScoops) return;
+    this.scoops++;
+    this.spatialAudio?.playPop(520 + this.scoops * 80);
+    this.buildingFactory.setScaleTilt((this.scoops / this.neededScoops - 0.5) * 0.3);
+    if (this.dogEnt) this.dogEnt.overridePose = 'happy_hop';
+    this._refreshBowlVisual();
   }
 
-  _toggleTopper(key, btnEl) {
-    const avail =
-      key === 'homemadeBiscuits' && this.gameState.inventory.kibble <= 0
-        ? Math.max(0, this.gameState.inventory.homemadeBiscuits - 1)
-        : this.gameState.inventory[key] || 0;
-    if (avail <= 0) return;
-
-    if (this.selectedToppers.has(key)) {
-      this.selectedToppers.delete(key);
-      btnEl?.classList.remove('selected');
-    } else if (this.selectedToppers.size < 2) {
-      this.selectedToppers.add(key);
-      btnEl?.classList.add('selected');
-      this.spatialAudio?.playPop(720);
+  _toggleIngredient(key, btn) {
+    if (this.phase !== 'build') return;
+    const idx = this.selectedToppers.indexOf(key);
+    if (idx >= 0) {
+      this.selectedToppers.splice(idx, 1);
+      btn.classList.remove('selected');
+    } else if (this.selectedToppers.length < 2) {
+      this.selectedToppers.push(key);
+      btn.classList.add('selected');
+      this.spatialAudio?.playChime([659.25, 880], 0.05);
+      if (this.dogEnt) {
+        this.dogEnt.overridePose = 'play_bow';
+        this.feedbackFX?.spawnBurst(this.dogEnt.rig.rootGroup.position, 0xFFCF70, 6, 1.4);
+      }
     }
+    this._refreshBowlVisual();
   }
 
-  _lockPour() {
-    if (this.currentGrams < 14) return;
-    this.pourLocked = true;
-    this.lockCooldown = 0.28;
-    const low = this.targetGrams * 0.88;
-    const high = this.targetGrams * 1.12;
-    this.balancedPour = this.currentGrams >= low && this.currentGrams <= high;
+  _refreshBowlVisual() {
+    const iconMap = {
+      berries: '🫐',
+      herbs: '🌿',
+      chamomile: '🌼',
+      homemadeBiscuits: '🍪'
+    };
+    const chips = [];
+    for (let i = 0; i < this.scoops; i++) chips.push('🥣');
+    for (const t of this.selectedToppers) chips.push(iconMap[t] || '✨');
+    this.contentsEl.innerHTML = chips.map((ic) => `<span class="bowl-chip">${ic}</span>`).join('');
 
-    const w = LANDMARKS.mealBench;
-    if (this.balancedPour) {
-      this.statusEl.textContent = '✨ Balanced Pour! Saves 30% Kibble!';
-      this.spatialAudio?.playChime([523.25, 659.25, 783.99], 0.06);
-      this.feedbackFX?.spawnBurst(new THREE.Vector3(w.x, 1.8, w.z), 0x77E07B, 10, 1.8);
-      this.feedbackFX?.spawnPopup(new THREE.Vector3(w.x, 1.6, w.z), '✨ Balanced!', '#26562B');
-    } else if (this.currentGrams < low) {
-      this.statusEl.textContent = '🥣 Light Portion — Add a topper or Serve!';
-      this.spatialAudio?.playPop(460);
-    } else {
-      this.statusEl.textContent = '🥣 Generous Over-Pour — Ready to Serve!';
-      this.spatialAudio?.playPop(400);
-    }
-
-    this.pourBtn.classList.add('hidden');
-    this.serveBtn.classList.remove('hidden');
+    this.scoopCount.textContent = `${this.scoops} / ${this.neededScoops}`;
+    const ready = this.scoops >= this.neededScoops;
+    this.scoopBtn.disabled = ready;
+    this.goStirBtn.classList.toggle('hidden', !ready);
+    this.bowlLabel.textContent = ready
+      ? '✨ Ready to Stir!'
+      : `Scoop Kibble (${this.scoops}/${this.neededScoops})`;
   }
 
-  _serveMeal() {
-    if (!this.pourLocked) return;
+  _enterStirPhase() {
+    this.phase = 'stir';
+    this.trayEl.classList.add('hidden');
+    this.bowlEl.classList.add('stir-active');
+    this.bowlLabel.textContent = '🥄 Swirl Finger / Mouse Here!';
+    this.subEl.textContent = `Swirl around the bowl to blend ${this.dog.name}'s gourmet meal!`;
+    this.spatialAudio?.playPop(660);
+  }
+
+  _serveAndChowDown() {
+    if (this.phase === 'eat') return;
+    this.phase = 'eat';
+    this.bowlEl.classList.add('hidden');
+    this.subEl.textContent = `💛 Yum!! ${this.dog.name} is happily gobbling up the fresh meal!`;
+    this.spatialAudio?.playBark(true);
     this.spatialAudio?.playChime([523.25, 659.25, 783.99, 1046.5], 0.065);
-    this._onComplete?.({
-      completed: true,
-      balancedPour: this.balancedPour,
-      toppers: Array.from(this.selectedToppers)
-    });
-  }
 
-  _updateGaugeUI() {
-    const pct = Math.min(100, (this.currentGrams / this.maxGrams) * 100);
-    if (this.gramsEl) this.gramsEl.textContent = `${Math.round(this.currentGrams)}g`;
-    if (this.needleEl) this.needleEl.style.left = `${pct}%`;
-  }
-
-  handleAction(actionName, payload) {
-    if (actionName === 'digit') {
-      const map = { 1: 'berries', 2: 'herbs', 3: 'homemadeBiscuits' };
-      const key = map[payload];
-      const btn = document.querySelector(`.topper-btn[data-top="${key}"]`);
-      if (key && btn && !btn.disabled) this._toggleTopper(key, btn);
-      return true;
+    if (this.dogEnt) {
+      this.dogEnt.overridePose = 'chew_toy';
+      const dp = this.dogEnt.rig.rootGroup.position;
+      this.feedbackFX?.spawnBurst(dp, 0xFF8B8B, 12, 2.0);
+      this.feedbackFX?.spawnPopup(dp, '🍲 Yum! ❤️', '#26562B');
+      this.cameraRig.setMiniGameOverride(
+        new THREE.Vector3(dp.x + 1.0, dp.y + 1.9, dp.z + 3.2),
+        new THREE.Vector3(dp.x, dp.y + 0.65, dp.z)
+      );
     }
-    if (actionName === 'space' && this.pourLocked && this.lockCooldown <= 0) {
-      this._serveMeal();
-      return true;
+
+    const matchedPref = this.selectedToppers.includes(this.personality?.preferredTopper);
+    this._finishTimer = setTimeout(() => {
+      this._onComplete?.({
+        completed: true,
+        balancedPour: true, // stirring cleanly always grants precision bonus!
+        matchedPref,
+        toppers: [...this.selectedToppers]
+      });
+    }, 1100);
+  }
+
+  handleAction(actionName) {
+    if (actionName === 'space') {
+      if (this.phase === 'build') {
+        if (this.scoops < this.neededScoops) this._addScoop();
+        else this._enterStirPhase();
+        return true;
+      }
+      if (this.phase === 'stir') {
+        this.stirProgress = Math.min(100, this.stirProgress + 28);
+        this.contentsEl.style.transform = `rotate(${this.stirProgress * 7.2}deg)`;
+        this.bowlLabel.textContent = `🥄 Mixing ${Math.round(this.stirProgress)}%`;
+        this.spatialAudio?.playPop(520 + this.stirProgress * 3);
+        if (this.stirProgress >= 100) this._serveAndChowDown();
+        return true;
+      }
     }
     return false;
   }
 
-  update(dt, input) {
-    if (this.lockCooldown > 0) this.lockCooldown -= dt;
-
-    const spaceHeld = input.keys.has('Space');
-    if (!this.pourLocked) {
-      if (spaceHeld && !this.spacePouring) {
-        this.spacePouring = true;
-      } else if (!spaceHeld && this.spacePouring) {
-        this.spacePouring = false;
-        if (!this.buttonPouring) this._lockPour();
-      }
-    }
-
-    const isPouring = (this.buttonPouring || this.spacePouring) && !this.pourLocked;
-    if (isPouring && this.gestureEl) {
-      this.gestureEl.remove();
-      this.gestureEl = null;
-    }
-    if (isPouring) {
-      this.currentGrams = Math.min(this.maxGrams, this.currentGrams + 82 * dt);
-      this._tickSound -= dt;
-      if (this._tickSound <= 0) {
-        this.spatialAudio?.playPop(380 + (this.currentGrams / this.maxGrams) * 280);
-        this._tickSound = 0.085;
-      }
-      if (this.currentGrams >= this.maxGrams) {
-        this.buttonPouring = false;
-        this.spacePouring = false;
-        this._lockPour();
-      }
-      this._updateGaugeUI();
-    }
-
-    // Physical 3D tipping brass balance beam (spring-damper!)
-    const targetAngle = Math.max(
-      -0.36,
-      Math.min(0.36, ((this.currentGrams - this.targetGrams) / this.targetGrams) * 0.42)
-    );
-    const acc = (targetAngle - this.scaleAngle) * 42 - this.scaleVel * 7.5;
-    this.scaleVel += acc * dt;
-    this.scaleAngle += this.scaleVel * dt;
-    this.buildingFactory.setScaleTilt(this.scaleAngle);
+  update(dt) {
+    if (this._stirSoundCd > 0) this._stirSoundCd -= dt;
   }
 
   onCancel() {
@@ -289,8 +309,14 @@ export class BowlBalanceMiniGame {
   }
 
   unmount() {
-    window.removeEventListener('pointerup', this._stopBtnPourRef);
-    window.removeEventListener('pointercancel', this._stopBtnPourRef);
+    clearTimeout(this._finishTimer);
+    window.removeEventListener('pointermove', this._onMove);
+    window.removeEventListener('pointerup', this._onUp);
+    window.removeEventListener('pointercancel', this._onUp);
     this.buildingFactory.setScaleTilt(0);
+    if (this.dogEnt) {
+      this.dogEnt.overridePos = null;
+      this.dogEnt.overridePose = null;
+    }
   }
 }
