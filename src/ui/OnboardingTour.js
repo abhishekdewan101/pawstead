@@ -48,7 +48,7 @@ export class OnboardingTour {
         <img class="breed-portrait lg" src="./portraits/golden_mentor.png" alt="${mName}" />
         <div class="onboarding-body">
           <h3>☀️ Day 1 · Welcome to Pawstead!</h3>
-          <p>Meet <strong>${mName}</strong>, your loyal Mentor Dog. Today is a quick 5-step walkthrough — tomorrow on Day 2, the whole valley is yours to run freely!</p>
+          <p>Meet <strong>${mName}</strong>, your loyal Mentor Dog. Over this 3-day demo you’ll rescue & bond with a stray, build an Agility Ramp, train them, and find them a forever home!</p>
         </div>
         <button class="action-btn primary large" id="ob-belly" type="button">❤️ Rub ${mName}'s Belly!</button>
       </div>
@@ -97,8 +97,8 @@ export class OnboardingTour {
       <div class="onboarding-card">
         <img class="breed-portrait lg" src="./portraits/corgi.png" alt="Pip" />
         <div class="onboarding-body">
-          <h3>Step 1/5 · Welcome Pip for Daycare!</h3>
-          <p>Just follow the <strong>golden arrow at your feet</strong> straight to Barnaby at the Gate. No rush today — Day 1 clock waits for you!</p>
+          <h3>Day 1 (Step 1/6) · Welcome Pip for Daycare!</h3>
+          <p>Follow the <strong>golden arrow at your feet</strong> straight to Barnaby at the Gate. No rush — the clock waits for you during the demo steps!</p>
         </div>
         <button class="action-btn primary large" id="ob-play" type="button">🐾 Let's Go!</button>
       </div>

@@ -508,7 +508,7 @@ export class ShopModal {
                       ${offer.perfectMatch ? '<span class="tag good">✨ Perfect Match 1.35×</span>' : ''}
                     </div>
                     <button class="action-btn primary" data-adopt="${dog.id}" ${eligible ? '' : 'disabled'}>
-                      ${eligible ? 'Adopt Out 💌' : 'Needs 70% Trust/Hygiene'}
+                      ${eligible ? 'Adopt Out 💌' : 'Needs 70% Trust/Hygiene & 50% Hunger'}
                     </button>
                   </div>
                 </div>

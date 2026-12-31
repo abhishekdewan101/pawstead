@@ -505,14 +505,19 @@ export function updateDogRigAnimation(rig, dt, opts = {}) {
     targetBR = -0.8;
     targetHeadPitch = 0.2;
   } else if (pose === 'tense') {
-    targetBodyY = -0.18;
-    targetEarX = -0.82;
-    targetTailX = -0.95;
-    targetHeadPitch = 0.18;
+    // Unmistakable visual nervous body language: low defensive crouch, pinned-back ears, tucked tail & fine shiver!
+    rig.animPhase += dt * 26;
+    targetBodyY = -0.24;
+    targetBodyPitch = -0.14;
+    targetEarX = -1.08;
+    targetTailX = -1.18;
+    targetHeadPitch = 0.24;
+    targetHeadRoll = Math.sin(rig.animPhase) * 0.09;
   } else if (pose === 'curious') {
-    targetHeadRoll = 0.38;
-    targetEarX = 0.35;
-    targetTailX = 0.15;
+    // Unmistakable relaxed curious body language: soft head tilt, perked forward ears & gentle wag!
+    targetHeadRoll = 0.44;
+    targetEarX = 0.5;
+    targetTailX = 0.3;
   } else if (pose === 'nap') {
     targetBodyY = -rig.breedConfig.legLength * 0.72;
     targetFL = -1.2;

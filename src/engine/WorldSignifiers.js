@@ -132,10 +132,40 @@ export class WorldSignifiers {
       if (state.day1Beat === 4) {
         return LANDMARKS.washTub;
       }
-      if (state.day1Beat >= 5) {
+      if (state.day1Beat === 5) {
+        // Point to the rescued dog so player can play/belly rub OR feed them!
+        const firstRescue = state.sanctuaryDogs?.[0];
+        const ent = firstRescue ? dogAI.sanctuaryEntities.get(firstRescue.id) : null;
+        return ent ? ent.rig.rootGroup.position : LANDMARKS.mealBench;
+      }
+      if (state.day1Beat >= 6) {
         if (villagerManager.daycareVisitor?.isPickup) return villagerManager.daycareVisitor.pos;
         return LANDMARKS.cabinDoor;
       }
+    }
+    if (state.day === 2) {
+      // Step 1 (Forage Timber): NO arrow — let the player explore & forage freely!
+      if (state.day2Beat === 2) {
+        return state.pendingBuildItem?.id === 'agility_ramp'
+          ? LANDMARKS.sanctuaryCenter
+          : LANDMARKS.oakShop;
+      }
+      if (state.day2Beat === 3) {
+        const ramp = (state.placedUpgrades || []).find((u) => u.type === 'agility_ramp');
+        return ramp ? { x: ramp.x, z: -ramp.z } : LANDMARKS.sanctuaryCenter;
+      }
+      if (state.day2Beat === 4) {
+        return LANDMARKS.trainingLawn;
+      }
+      if (state.day2Beat >= 5) {
+        if (villagerManager.daycareVisitor?.isPickup) return villagerManager.daycareVisitor.pos;
+        return LANDMARKS.cabinDoor;
+      }
+      return null;
+    }
+    if (state.day === 3 && (state.day3Beat || 1) < 2) {
+      if (villagerManager.adoptionVisitors.length > 0) return villagerManager.adoptionVisitors[0].pos;
+      return LANDMARKS.adoptionGate;
     }
     if (villagerManager.rescueDropoffVisitor) return villagerManager.rescueDropoffVisitor.pos;
     if (villagerManager.daycareVisitor?.isPickup) return villagerManager.daycareVisitor.pos;

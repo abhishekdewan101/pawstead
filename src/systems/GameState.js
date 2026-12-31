@@ -71,8 +71,12 @@ export function createInitialGameState(gameData, mentorName = 'Milo') {
       traitsTaught: 0
     },
 
-    // Day 1 guided "First Paws" organic beat tracker
-    day1Beat: 0 // 0: pet Milo -> 1: greet Barnaby/feed Pip -> 2: track S1 & rescue -> 3: bath rescue -> 4: mentor train -> 5: complete
+    // 3-Day Guided Vertical Slice Beat Trackers
+    day1Beat: 0, // 0: Milo Belly Rub -> 1: Greet Pip -> 2: Feed Pip -> 3: Follow Milo & Rescue -> 4: Bath -> 5: Feed/Play Rescue -> 6: Pickup & Rest
+    day2Beat: 0, // 1: Forage 4 Timber -> 2: Buy & Place Agility Ramp -> 3: Run Ramp -> 4: Train Rescue -> 5: Complete
+    day3Beat: 0, // 1: Meet Adopter at Gate -> 2: Demo Complete & Free Roam!
+    readAndTossTaught: false,
+    bathTaught: false
   };
 }
 

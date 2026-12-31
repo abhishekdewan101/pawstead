@@ -176,16 +176,40 @@ export class HUD {
     }
 
     if (state.day === 1) {
-      // Single crisp, non-scrolling current-step badge (pairs cleanly with the prominent Day 1 Storybook Cards!)
       const beat = Math.max(1, state.day1Beat || 1);
+      const dogName = state.sanctuaryDogs?.[0]?.name || 'Rescue Pup';
       const stepLabels = {
-        1: `Step 1/5 · 🥐 Greet Barnaby & Pip at Gate`,
-        2: `Step 2/5 · 🍲 Prep Pip's Meal at Meal Bench`,
-        3: `Step 3/5 · 🐾 Follow ${mName} & Sneak Up on Stray`,
-        4: `Step 4/5 · 🫧 Bathe Rescue Pup at Wash Tub`,
-        5: state.daycare?.pickedUp
-          ? `Step 5/5 · 🌙 Rest at Cabin Porch to Start Day 2!`
-          : `Step 5/5 · 🪙 Collect Pip's Pickup Pay at Gate`
+        1: `Day 1 (1/6) · 🥐 Greet Barnaby & Pip at Gate`,
+        2: `Day 1 (2/6) · 🍲 Prep Pip's Meal at Meal Bench`,
+        3: `Day 1 (3/6) · 🐾 Follow ${mName} & Rescue Stray`,
+        4: `Day 1 (4/6) · 🫧 Wash ${dogName} at Wash Tub`,
+        5: `Day 1 (5/6) · ❤️ Feed or Play with ${dogName}!`,
+        6: state.daycare?.pickedUp
+          ? `Day 1 (6/6) · 🌙 Rest at Cabin Porch for Day 2!`
+          : `Day 1 (6/6) · 🪙 Collect Pip's Pickup Pay at Gate`
+      };
+      this._setObjectiveHtml(
+        `<span class="goal-strip"><span class="goal-step active">${stepLabels[beat] || stepLabels[6]}</span></span>`
+      );
+      return;
+    }
+
+    if (state.day === 2) {
+      const beat = Math.max(1, state.day2Beat || 1);
+      const timber = state.inventory?.timber || 0;
+      const dogName = state.sanctuaryDogs?.[0]?.name || 'your Rescue';
+      const hasPendingRamp = state.pendingBuildItem?.id === 'agility_ramp';
+      const stepLabels = {
+        1: `Day 2 (1/4) · 🪵 Explore & Forage Timber (${timber}/4 🪵)`,
+        2: hasPendingRamp
+          ? `Day 2 (2/4) · 🔨 Press Build [B] in Yard to Place Ramp!`
+          : `Day 2 (2/4) · 🔨 Buy Agility Ramp at Oak & Hammer (East)`,
+        3: `Day 2 (3/4) · 🏃 Walk to Agility Ramp & Play Sprint!`,
+        4: `Day 2 (4/4) · 🔔 Train ${dogName} at Training Lawn!`,
+        5:
+          state.daycare?.droppedOff && !state.daycare.pickedUp && villagerManager.daycareVisitor?.isPickup
+            ? `Day 2 Done! · 🪙 Pickup ${state.daycare.dog?.name || 'Daycare Pup'} at Gate, then Rest`
+            : `Day 2 Done! · 🌙 Rest at Cabin Porch for Adoption Day!`
       };
       this._setObjectiveHtml(
         `<span class="goal-strip"><span class="goal-step active">${stepLabels[beat] || stepLabels[5]}</span></span>`
@@ -193,22 +217,20 @@ export class HUD {
       return;
     }
 
+    if (state.day === 3 && (state.day3Beat || 1) < 2) {
+      this._setObjectiveHtml(
+        `<span class="goal-strip"><span class="goal-step active">Day 3 · 💌 Meet Adopter at Gate to Rehome Your Trained Pup!</span></span>`
+      );
+      return;
+    }
+
     let badge = '';
-    const hasRamp = (state.placedUpgrades || []).some((u) => u.type === 'agility_ramp');
     if (villagerManager.rescueDropoffVisitor) {
       badge = `🐕 Found Stray at Gate!`;
     } else if (state.daycare?.droppedOff && !state.daycare.pickedUp && villagerManager.daycareVisitor?.isPickup) {
       const doneW = (state.daycare.objectives || []).filter((w) => w.done).length;
       const totW = (state.daycare.objectives || []).length;
       badge = `🪙 Daycare Pickup at Gate! (${doneW}/${totW} Wishes)`;
-    } else if (state.day >= 2 && !state.day2RampDone) {
-      if (hasRamp) {
-        badge = `🏃 Day 2 Goal: Walk up to Agility Ramp & Play!`;
-      } else if (state.pendingBuildItem?.id === 'agility_ramp') {
-        badge = `🔨 Day 2 Goal: Press Build in Yard to Place Ramp!`;
-      } else {
-        badge = `🔨 Day 2 Goal: Buy Agility Ramp at Oak & Hammer (East)`;
-      }
     } else if (state.daycare?.droppedOff && !state.daycare.pickedUp && state.daycare.objectives?.length) {
       const nextWish = state.daycare.objectives.find((w) => !w.done);
       if (nextWish) {
