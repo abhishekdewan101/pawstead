@@ -402,9 +402,11 @@ export class DogAIManager {
       }
     }
 
-    // Priority scent targets: 1) Hidden Stray, 2) Lost Quest Item, 3) Nearby Forest Pinecone/Truffle!
+    // Priority scent targets: 1) Hidden Stray (unlimited range on Day 1 Beat 3 so Milo immediately leads from yard!),
+    // 2) Lost Quest Item, 3) Nearby Forest Pinecone/Truffle!
+    const day1GuidedLead = gameState.day === 1 && gameState.day1Beat === 3 && !this.leashedRescue;
     let scent = null;
-    if (!this.leashedRescue && nearestStray && nearestStray.dist <= trackRadius) {
+    if (!this.leashedRescue && nearestStray && (day1GuidedLead || nearestStray.dist <= trackRadius)) {
       scent = {
         pos: nearestStray.worldPos,
         stopDist: 8.8, // halt gently outside cover so Milo never spooks the stray!
@@ -497,11 +499,19 @@ export class DogAIManager {
         return;
       }
 
-      // Stage 1: Active Lead-Trot — nose pitched to ground following scent trail!
-      const dx = scent.pos.x - this.mentorPos.x;
-      const dz = scent.pos.z - this.mentorPos.z;
+      // Stage 1: Active Lead-Trot — route cleanly through the Adoption Gate if Milo is inside the fenced yard!
+      const gate = LANDMARKS.adoptionGate;
+      const needGateRoute =
+        this.mentorPos.z > gate.z + 1.2 &&
+        scent.pos.z < gate.z - 1.2 &&
+        Math.abs(this.mentorPos.x - gate.x) > 2.2;
+      const steerX = needGateRoute ? gate.x : scent.pos.x;
+      const steerZ = needGateRoute ? gate.z - 2.0 : scent.pos.z;
+
+      const dx = steerX - this.mentorPos.x;
+      const dz = steerZ - this.mentorPos.z;
       const d = Math.hypot(dx, dz) || 1;
-      const leadSpd = 5.4;
+      const leadSpd = 5.6;
       const resolved = this.collisionGrid.resolveCircle(
         this.mentorPos.x + (dx / d) * leadSpd * dt,
         this.mentorPos.z + (dz / d) * leadSpd * dt,

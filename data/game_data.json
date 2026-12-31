@@ -584,9 +584,9 @@
     "straySpawnNodes": [
       {
         "id": "S1",
-        "region": "whispering_woods",
-        "x": -4,
-        "z": 21,
+        "region": "sunlit_meadow",
+        "x": 4,
+        "z": -2,
         "coverType": "hollow_log",
         "day1Guaranteed": true
       },

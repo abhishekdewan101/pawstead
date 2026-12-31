@@ -1384,6 +1384,8 @@ class PawsteadGame {
   }
 
   _launchReadAndToss(stray, isKennelFull) {
+    // Release toggled sneak cleanly once rescue interaction begins!
+    if (this.input.sneakToggled) this.input.setSneak(false);
     const personality = this.gameData.personalities.find(
       (p) => p.id === stray.dogData.personality
     );
@@ -1897,6 +1899,41 @@ class PawsteadGame {
     );
 
     const nearestStray = this.strayManager.getNearestStray(this.player.position);
+
+    // Day 1 Visual Sneak Lesson: when Milo leads you close to Biscuit (S1) for the first time,
+    // pause gently to teach Sneak & soft footsteps in the same storybook style!
+    if (
+      !pausedClock &&
+      this.state.day === 1 &&
+      this.state.day1Beat === 3 &&
+      !this.state.day1SneakTaught &&
+      nearestStray &&
+      nearestStray.stray.nodeId === 'S1' &&
+      nearestStray.dist < 15.5
+    ) {
+      this.state.day1SneakTaught = true;
+      SaveSystem.save(this.state);
+      this.onboardingTour.startSneakLesson(
+        this.state,
+        nearestStray.stray,
+        this.input.touchMode,
+        (enableSneak) => {
+          if (enableSneak) {
+            this.input.setSneak(true);
+            const btn = document.getElementById(
+              this.input.touchMode ? 'touch-sneak' : 'btn-sneak-desktop'
+            );
+            if (btn) {
+              btn.classList.add('coach-pulse');
+              setTimeout(() => btn.classList.remove('coach-pulse'), 4500);
+            }
+            this.hud.toast(`🤫 Sneak is ON! Creep gently toward ${nearestStray.stray.dogData.name} & tap Rescue!`);
+          }
+        }
+      );
+      return;
+    }
+
     const activeQuestTarget = this.villagerManager.getActiveQuestTarget(this.state);
     const nearestTreasureForage = this.forageSystem.getNearestTreasure(this.player.position, 18);
 

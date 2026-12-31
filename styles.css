@@ -1724,6 +1724,11 @@ body.touch-mode #interact-text {
   text-decoration: line-through;
 }
 
+.coach-pulse {
+  box-shadow: 0 0 0 4px rgba(255, 207, 112, 0.92), 0 0 18px rgba(255, 180, 50, 0.85) !important;
+  animation: gentleBob 0.85s ease-in-out infinite;
+}
+
 /* ---------- Compact Mobile Landscape Adaptations (Larger Ergonomic Touch Targets!) ---------- */
 @media (max-height: 500px), (max-width: 900px) {
   .hud {

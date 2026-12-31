@@ -109,6 +109,55 @@ export class OnboardingTour {
     this.overlayEl.querySelector('#ob-play').addEventListener('click', done);
   }
 
+  /**
+   * Visual, Interactive Sneak Coaching Beat on Day 1 as you near your first hiding stray (S1)!
+   * Frames Biscuit peeking from the hollow log, shows exact Touch/Desktop Sneak cue,
+   * and activates Sneak immediately so the player feels soft footsteps right away.
+   */
+  startSneakLesson(state, stray, touchMode, onStartSneaking) {
+    this.active = true;
+    const sp = stray.worldPos;
+    const gy = getTerrainHeight(sp.x, sp.z);
+    const dogName = stray.dogData.name;
+    const breedId = stray.dogData.breedId || 'scruffy_terrier';
+
+    // Frame Biscuit peeking behind the hollow log + Milo crouched calmly nearby!
+    this.player.facePoint(sp.x, sp.z);
+    this.cameraRig.setMiniGameOverride(
+      new THREE.Vector3(sp.x + 2.4, gy + 4.0, sp.z + 8.6),
+      new THREE.Vector3(sp.x, gy + 0.85, sp.z)
+    );
+    this.spatialAudio?.playSpatialWhimper(sp, 1.12);
+    this.feedbackFX?.spawnBurst(sp, 0xFFCF70, 8, 1.8);
+
+    const howText = touchMode
+      ? `Strays startle if you run! Tap <strong>🤫 Sneak</strong> (or tilt your joystick gently) to creep close quietly, then tap <strong>Rescue</strong>!`
+      : `Strays startle if you run! Hold <strong>Shift</strong> (or click <strong>🤫 Sneak</strong> / press <strong>C</strong>) to creep close quietly, then press <strong>E</strong>!`;
+
+    document.getElementById('hud')?.classList.add('hidden');
+    this.overlayEl.classList.remove('hidden');
+    this.overlayEl.innerHTML = `
+      <div class="mg-top-bar" style="justify-content:flex-end;">
+        <button class="action-btn" id="ob-sneak-skip" type="button">Got It ▸</button>
+      </div>
+      <div style="flex:1;pointer-events:none;"></div>
+      <div class="onboarding-card">
+        <img class="breed-portrait lg" src="./portraits/${breedId}.png" alt="${dogName}" />
+        <div class="onboarding-body">
+          <h3>🤫 Shh! Sneak Up Gently to ${dogName}</h3>
+          <p>${howText}</p>
+        </div>
+        <button class="action-btn primary large" id="ob-sneak-go" type="button">🤫 Turn On Sneak & Creep Close!</button>
+      </div>
+    `;
+
+    const finishWithSneak = (enableSneak) => {
+      this._finish(() => onStartSneaking?.(enableSneak));
+    };
+    this.overlayEl.querySelector('#ob-sneak-skip').addEventListener('click', () => finishWithSneak(false));
+    this.overlayEl.querySelector('#ob-sneak-go').addEventListener('click', () => finishWithSneak(true));
+  }
+
   _finish(onComplete) {
     this.active = false;
     this.dogAI.mentorOverridePose = null;

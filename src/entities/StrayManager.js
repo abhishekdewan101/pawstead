@@ -315,7 +315,16 @@ export class StrayManager {
       }
 
       // Approach physics: running within 9.5u startles unmarked strays!
+      // On Day 1 S1, give a gentle coaching warning before flushing so new players learn Sneak safely!
       if (!s.markedDen && s.flushCooldown <= 0 && d < 9.5 && playerSpeed > 5.0 && !playerCrouching) {
+        if (s.nodeId === 'S1' && !s._warnedOnce) {
+          s._warnedOnce = true;
+          s.flushCooldown = 2.8;
+          this.spatialAudio?.playSpatialWhimper(s.worldPos, 1.18);
+          this._spawnAcousticRipples(s.worldPos);
+          onToast?.(`🤫 Careful! Hold Shift or tap 🤫 Sneak so you don't spook ${s.dogData.name}!`, 'warn');
+          continue;
+        }
         this._flushStray(s, onToast);
         continue;
       }
