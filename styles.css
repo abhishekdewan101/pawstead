@@ -2331,6 +2331,19 @@ body.touch-mode #interact-text {
   animation: cozyAdoptPulse 1.5s ease-in-out infinite;
 }
 
+.featured-goal-card {
+  border: 3px solid var(--amber-bright);
+  background: linear-gradient(180deg, #FFFDF4 0%, #FFF3D4 100%);
+  box-shadow: 0 0 0 3px rgba(255, 207, 112, 0.35), 0 8px 20px rgba(94, 59, 30, 0.22);
+}
+
+.featured-goal-badge {
+  display: inline-block;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 900;
+}
+
 @keyframes cozyAdoptPulse {
   0%, 100% { transform: scale(1); box-shadow: 0 4px 14px rgba(79, 154, 87, 0.35); }
   50% { transform: scale(1.03); box-shadow: 0 6px 22px rgba(255, 207, 112, 0.65); }

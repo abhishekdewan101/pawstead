@@ -139,8 +139,16 @@ export class ShopModal {
 
   openOakAndHammer(state, gameData, onBuyUpgrade) {
     const upgrades = gameData.economy.sanctuaryUpgrades;
-    const rows = upgrades
+    const highlightRamp =
+      state.day === 2 &&
+      countUpgrade(state, 'agility_ramp') === 0 &&
+      state.pendingBuildItem?.id !== 'agility_ramp';
+    const ordered = highlightRamp
+      ? [...upgrades].sort((a, b) => (a.id === 'agility_ramp' ? -1 : b.id === 'agility_ramp' ? 1 : 0))
+      : upgrades;
+    const rows = ordered
       .map((up) => {
+        const isHighlighted = highlightRamp && up.id === 'agility_ramp';
         const currentCount =
           up.id === 'yard_expansion'
             ? state.yardExpanded
@@ -167,15 +175,16 @@ export class ShopModal {
                       : '✨ INTERACTIVE: Toggle Lantern Firefly Dance party (+12% Trust & +10c charm tip)!';
 
         return `
-          <div class="item-card">
+          <div class="item-card${isHighlighted ? ' featured-goal-card' : ''}">
             <div>
+              ${isHighlighted ? '<div class="tag good featured-goal-badge">⭐ Day 2 Goal — Build This!</div>' : ''}
               <h3>${up.name} (${currentCount}/${up.maxCount})</h3>
               <p>${perk}</p>
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
               <strong>🪙 ${up.costCoins} · 🪵 ${up.costTimber}</strong>
-              <button class="action-btn primary" data-up="${up.id}" ${maxed || !canAfford ? 'disabled' : ''}>
-                ${maxed ? '✓ Maxed' : 'Build'}
+              <button class="action-btn primary${isHighlighted && canAfford ? ' adopt-yes-btn' : ''}" data-up="${up.id}" ${maxed || !canAfford ? 'disabled' : ''}>
+                ${maxed ? '✓ Maxed' : isHighlighted ? '🔨 Build Ramp!' : 'Build'}
               </button>
             </div>
           </div>
